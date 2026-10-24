@@ -1,9 +1,4 @@
-import {
-  type LinkError,
-  type LinkExitSummary,
-  LinkModal,
-  type LinkTheme
-} from '@meshpayhq/link-react-native-sdk'
+import { type LinkError, type LinkExitSummary, LinkModal } from '@meshpayhq/link-react-native-sdk'
 import { useState } from 'react'
 import {
   Pressable,
@@ -12,12 +7,9 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  useColorScheme,
-  View
+  useColorScheme
 } from 'react-native'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
-
-const THEMES: LinkTheme[] = ['system', 'light', 'dark']
 
 /**
  * Minimal example: paste a session token and the client ID it was minted for,
@@ -31,7 +23,6 @@ export default function App() {
   const [token, setToken] = useState('')
   const [clientId, setClientId] = useState('')
   const [language, setLanguage] = useState('en')
-  const [theme, setTheme] = useState<LinkTheme>('system')
   const [open, setOpen] = useState(false)
   const [result, setResult] = useState('')
 
@@ -54,7 +45,7 @@ export default function App() {
       <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
       <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Text style={[styles.title, { color: colors.text }]}>Meshpay Link example</Text>
+          <Text style={[styles.title, { color: colors.text }]}>Meshpay React Native Example</Text>
 
           <Text style={[styles.label, { color: colors.text }]}>Session token</Text>
           <TextInput
@@ -87,23 +78,6 @@ export default function App() {
             autoCorrect={false}
           />
 
-          <Text style={[styles.label, { color: colors.text }]}>Theme</Text>
-          <View style={styles.row}>
-            {THEMES.map(option => (
-              <Pressable
-                key={option}
-                onPress={() => setTheme(option)}
-                style={[
-                  styles.chip,
-                  { borderColor: colors.border },
-                  theme === option && { backgroundColor: colors.accent }
-                ]}
-              >
-                <Text style={{ color: theme === option ? '#FFFFFF' : colors.text }}>{option}</Text>
-              </Pressable>
-            ))}
-          </View>
-
           <Pressable
             disabled={!canOpen}
             onPress={() => {
@@ -123,7 +97,7 @@ export default function App() {
         visible={open}
         token={token}
         clientId={clientId}
-        options={{ theme, language: language.trim() || undefined }}
+        options={{ language: language.trim() || undefined }}
         onExit={onExit}
         onError={onError}
       />
@@ -171,16 +145,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 15
-  },
-  row: {
-    flexDirection: 'row',
-    gap: 8
-  },
-  chip: {
-    borderWidth: 1,
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 6
   },
   button: {
     marginTop: 20,

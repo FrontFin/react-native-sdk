@@ -1,7 +1,7 @@
 # React Native example — `@meshpayhq/link-react-native-sdk`
 
 A bare React Native app that opens Link with `LinkModal`. Paste a session token and the
-client ID it was minted for, pick a theme and language, and press **Open Link**. The
+client ID it was minted for, pick a language, and press **Open Link**. The
 result (`onExit` status or `onError` code) is shown under the button.
 
 The app uses the SDK straight from `packages/link-react-native-sdk/src`, so SDK changes
