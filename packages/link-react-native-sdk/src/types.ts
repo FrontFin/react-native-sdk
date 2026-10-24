@@ -39,6 +39,7 @@ export type LinkExitSummary = {
 export type LinkOptions = {
   /** Defaults to `prod`. */
   environment?: LinkEnvironment
+  /** UI language as a locale code (e.g. `'es'`, `'pt-BR'`), passed to Link as `lng`. */
   language?: string
   /** `system` is resolved from the device appearance when Link opens. */
   theme?: LinkTheme
@@ -46,22 +47,20 @@ export type LinkOptions = {
   flow?: LinkFlowConfig
   /** Pre-select a wallet integration so Link opens straight to its connect step. */
   integrationId?: string
-  /** ISO 4217 code (e.g. `'DKK'`) for the currency Link shows and quotes amounts in.
-   *  A hint only: Link and the API validate it. */
+  /** ISO 4217 code (e.g. `'DKK'`) for the currency Link shows and quotes amounts in. */
   displayFiatCurrency?: string
-  /** Advanced / testing only: load Link from a LocalCan tunnel
-   *  (`https://*.localcan.dev`) instead of resolving the URL from `environment`.
-   *  Any other value is ignored. Never wire this to untrusted input. */
+  /** Advanced / testing only: load Link from a LocalCan tunnel (`https://*.localcan.dev`). */
   linkUrl?: string
 }
 
 export type LinkModalProps = {
-  /** Opens Link when it becomes `true`. Setting it to `false` closes the session
-   *  the same way as `close()`. */
+  /** Opens Link when it becomes `true`. Setting it to `false` closes the session. */
   visible: boolean
   /** Session token from `POST /v2/sessions`, minted by your backend. */
   token: string
+  /** Your Mesh client ID; required, throws during render when blank. */
   clientId: string
+  /** Optional Link settings: environment, language, theme, flow and more. */
   options?: LinkOptions
   /** Called once when the session ends normally. */
   onExit?: (summary: LinkExitSummary) => void

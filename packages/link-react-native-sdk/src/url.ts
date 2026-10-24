@@ -44,7 +44,7 @@ export function buildLinkUrl(
     linkUrl
   } = options
 
-  // `linkUrl` (advanced/testing) overrides the environment→URL map, but ONLY for a
+  // `linkUrl` (advanced/testing) overrides the environment → URL map, but ONLY for a
   // LocalCan tunnel (https://*.localcan.dev). Anything else is ignored in favour of
   // the environment default, so a stray or untrusted value can never redirect Link
   // to an arbitrary origin.
@@ -67,9 +67,6 @@ export function buildLinkUrl(
   if (integrationId) {
     params.push(['integrationId', integrationId])
   }
-  // `fiatCur` is legacy Link's own parameter name, kept so one host URL works on
-  // both Link versions. Passed through unvalidated on purpose: Link and the API
-  // validate it.
   if (displayFiatCurrency) {
     params.push(['fiatCur', displayFiatCurrency])
   }
