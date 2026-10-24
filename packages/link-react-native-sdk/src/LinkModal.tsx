@@ -9,7 +9,7 @@ import {
   useRef,
   useState
 } from 'react'
-import { Modal, Pressable, StyleSheet, useColorScheme, View } from 'react-native'
+import { Modal, StyleSheet, useColorScheme } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { WebView as BaseWebView } from 'react-native-webview'
 import type {
@@ -25,6 +25,7 @@ import {
   isFromLinkOrigin,
   parseLinkMessage
 } from './bridge'
+import { CloseButton } from './CloseButton'
 import {
   BACKGROUND_COLORS,
   CLOSE_BUTTON_DELAY_MS,
@@ -285,7 +286,6 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
 
     const backgroundColor = session.dark ? BACKGROUND_COLORS.dark : BACKGROUND_COLORS.light
     const foregroundColor = session.dark ? BACKGROUND_COLORS.light : BACKGROUND_COLORS.dark
-    const closeTint = { backgroundColor: foregroundColor }
 
     return (
       <Modal
@@ -326,20 +326,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
             onContentProcessDidTerminate={onProcessGone}
             onRenderProcessGone={onProcessGone}
           />
-          {showCloseButton ? (
-            <Pressable
-              testID="meshpay-link-close"
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-              hitSlop={12}
-              onPress={requestClose}
-              style={styles.closeButton}
-            >
-              <View style={[styles.closeBackdrop, closeTint]} />
-              <View style={[styles.closeLine, styles.closeLineDown, closeTint]} />
-              <View style={[styles.closeLine, styles.closeLineUp, closeTint]} />
-            </Pressable>
-          ) : null}
+          {showCloseButton ? <CloseButton color={foregroundColor} onPress={requestClose} /> : null}
         </SafeAreaView>
       </Modal>
     )
@@ -352,33 +339,5 @@ const styles = StyleSheet.create({
   },
   webView: {
     flex: 1
-  },
-  closeButton: {
-    position: 'absolute',
-    top: 46,
-    right: 16,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  // Tinted with the foreground colour so the circle reads on both themes.
-  closeBackdrop: {
-    ...StyleSheet.absoluteFill,
-    opacity: 0.08
-  },
-  closeLine: {
-    position: 'absolute',
-    width: 16,
-    height: 1,
-    borderRadius: 1
-  },
-  closeLineDown: {
-    transform: [{ rotate: '45deg' }]
-  },
-  closeLineUp: {
-    transform: [{ rotate: '-45deg' }]
   }
 })
