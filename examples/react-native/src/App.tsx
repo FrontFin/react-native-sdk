@@ -10,6 +10,7 @@ import {
   useColorScheme
 } from 'react-native'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
+import { CustomInput } from './CustomInput'
 
 /**
  * Minimal example: paste a session token and the client ID it was minted for,
@@ -48,25 +49,23 @@ export default function App() {
           <Text style={[styles.title, { color: colors.text }]}>Meshpay React Native Example</Text>
 
           <Text style={[styles.label, { color: colors.text }]}>Session token</Text>
-          <TextInput
-            style={[styles.input, { color: colors.text, borderColor: colors.border }]}
+          <CustomInput
+            label="session token"
             value={token}
             onChangeText={setToken}
             placeholder="Paste a session token"
-            placeholderTextColor={colors.muted}
-            autoCapitalize="none"
-            autoCorrect={false}
+            inputStyle={styles.input}
+            colors={colors}
           />
 
           <Text style={[styles.label, { color: colors.text }]}>Client ID</Text>
-          <TextInput
-            style={[styles.input, { color: colors.text, borderColor: colors.border }]}
+          <CustomInput
+            label="client ID"
             value={clientId}
             onChangeText={setClientId}
             placeholder="The client ID the token was minted for"
-            placeholderTextColor={colors.muted}
-            autoCapitalize="none"
-            autoCorrect={false}
+            inputStyle={styles.input}
+            colors={colors}
           />
 
           <Text style={[styles.label, { color: colors.text }]}>Language</Text>
@@ -110,7 +109,9 @@ const lightColors = {
   text: '#111111',
   muted: '#9A9A9A',
   border: '#D0D0D0',
-  accent: '#3F51F5'
+  accent: '#3F51F5',
+  // A deeper yellow on white, so "Paste" stays readable.
+  paste: '#E0A800'
 }
 
 const darkColors = {
@@ -118,7 +119,8 @@ const darkColors = {
   text: '#F5F5F5',
   muted: '#6B6B6B',
   border: '#3A3A3A',
-  accent: '#5C6CFF'
+  accent: '#5C6CFF',
+  paste: '#FFD60A'
 }
 
 const styles = StyleSheet.create({
