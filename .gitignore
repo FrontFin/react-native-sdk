@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+.pnpm-store
+
+# Logs
+*.log
+
+# Build output
+dist/
+coverage/
+*.tsbuildinfo
+*.tgz
+
+# Generated at build time from package.json (tools/update-version.js) so the
+# SDK can report its own version in the meshSDKSpecs handshake. Never committed.
+packages/*/src/version.ts
+
+# Local secrets — commit .env.example instead
+.env
+.env.*
+!.env.example
+
+# macOS
+.DS_Store
+
+# React Native example: native build output
+examples/*/ios/Pods/
+examples/*/ios/build/
+examples/*/ios/*.xcworkspace/xcuserdata/
+examples/*/ios/*.xcodeproj/xcuserdata/
+examples/*/android/.gradle/
+examples/*/android/build/
+examples/*/android/app/build/
+examples/*/android/local.properties
+examples/*/android/.kotlin/
+examples/*/vendor/bundle/
+examples/*/.bundle/
+*.jsbundle
+
+# IDE
+.idea/
+.vscode/
