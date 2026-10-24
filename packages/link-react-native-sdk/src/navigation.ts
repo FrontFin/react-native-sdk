@@ -1,0 +1,138 @@
+import { getOrigin, getScheme } from './origin'
+
+export type NavigationDecision =
+  | { action: 'load' }
+  | { action: 'block' }
+  /** Hand `url` to the OS (wallet app, exchange app or browser). When opening it
+   *  fails and `fallbackUrl` is set, open that instead. */
+  | { action: 'open-external'; url: string; fallbackUrl?: string }
+
+/**
+ * Schemes never loaded or handed to the OS from web content. `javascript:` and
+ * `data:` execute in whatever context receives them; `file:` and `content:`
+ * reach local storage; `android-app:` addresses an arbitrary component;
+ * `blob:` is meaningless outside the page; `http:` is cleartext.
+ */
+const BLOCKED_SCHEMES = new Set([
+  'javascript',
+  'data',
+  'file',
+  'content',
+  'android-app',
+  'blob',
+  'http'
+])
+
+/** `about:` pages a frame may legitimately load (e.g. captcha iframes). */
+const ALLOWED_ABOUT_PAGES = new Set(['about:blank', 'about:srcdoc'])
+
+const LOAD: NavigationDecision = { action: 'load' }
+const BLOCK: NavigationDecision = { action: 'block' }
+
+/**
+ * Where a WebView navigation request goes (solution design §2.6, vectors N1–N9).
+ *
+ * - The session's own Link origin loads in the WebView; any other `https` page in
+ *   the main frame (OAuth, on-ramp, exchange handoff) opens externally, so
+ *   universal links and App Links can reach the wallet or exchange app.
+ * - Subframes may load any `https` page (captcha, payment iframes).
+ * - Custom schemes (wallet deep links) go to the OS.
+ */
+export function decideNavigation(
+  url: string,
+  isTopFrame: boolean,
+  linkOrigin: string
+): NavigationDecision {
+  const scheme = getScheme(url)
+  if (!scheme || BLOCKED_SCHEMES.has(scheme)) {
+    return BLOCK
+  }
+  if (scheme === 'about') {
+    return ALLOWED_ABOUT_PAGES.has(url.toLowerCase()) ? LOAD : BLOCK
+  }
+  if (scheme === 'https') {
+    if (!isTopFrame || getOrigin(url) === linkOrigin) {
+      return LOAD
+    }
+    return { action: 'open-external', url }
+  }
+  return externalAppDecision(url, scheme)
+}
+
+/**
+ * Where a `window.open()` / `target="_blank"` request goes. A new window never
+ * opens inside the SDK: `https` and wallet schemes leave the app, anything else
+ * is dropped.
+ */
+export function decideNewWindow(url: string): NavigationDecision {
+  const scheme = getScheme(url)
+  if (!scheme || BLOCKED_SCHEMES.has(scheme) || scheme === 'about') {
+    return BLOCK
+  }
+  if (scheme === 'https') {
+    return { action: 'open-external', url }
+  }
+  return externalAppDecision(url, scheme)
+}
+
+function externalAppDecision(url: string, scheme: string): NavigationDecision {
+  if (scheme === 'intent') {
+    return intentDecision(url)
+  }
+  // Deliberately not gated on `Linking.canOpenURL`: on Android 11+ it is
+  // package-visibility filtered and answers false for wallets the integrator's
+  // manifest does not list, and iOS caps `LSApplicationQueriesSchemes` at 50.
+  return { action: 'open-external', url }
+}
+
+/**
+ * Android `intent://` URL → the plain deep link it describes, plus its
+ * `browser_fallback_url`. Only the scheme, path and an `https` fallback are used;
+ * `package`, `component` and extras are ignored, so a crafted URL cannot address
+ * an arbitrary app component.
+ *
+ * `intent://wc?uri=x#Intent;scheme=metamask;package=io.metamask;end`
+ * → `metamask://wc?uri=x`
+ */
+function intentDecision(url: string): NavigationDecision {
+  const fragmentIndex = url.indexOf('#Intent;')
+  if (fragmentIndex === -1) {
+    return BLOCK
+  }
+  const target = url.slice('intent://'.length, fragmentIndex)
+  const fields = new Map<string, string>()
+  for (const part of url.slice(fragmentIndex + '#Intent;'.length).split(';')) {
+    const separator = part.indexOf('=')
+    if (separator > 0) {
+      fields.set(part.slice(0, separator), part.slice(separator + 1))
+    }
+  }
+
+  const fallbackUrl = decodeFallback(fields.get('S.browser_fallback_url'))
+  const scheme = fields.get('scheme')?.toLowerCase()
+  const launchable =
+    scheme !== undefined &&
+    /^[a-z][a-z0-9+.-]*$/.test(scheme) &&
+    !BLOCKED_SCHEMES.has(scheme) &&
+    scheme !== 'intent' &&
+    scheme !== 'about'
+
+  if (launchable) {
+    return fallbackUrl
+      ? { action: 'open-external', url: `${scheme}://${target}`, fallbackUrl }
+      : { action: 'open-external', url: `${scheme}://${target}` }
+  }
+  return fallbackUrl ? { action: 'open-external', url: fallbackUrl } : BLOCK
+}
+
+function decodeFallback(value: string | undefined): string | undefined {
+  if (!value) {
+    return undefined
+  }
+  try {
+    const decoded = decodeURIComponent(value)
+    return getScheme(decoded) === 'https' && getOrigin(decoded) ? decoded : undefined
+  } catch {
+    return undefined
+  }
+}
