@@ -9,7 +9,7 @@ import {
   useRef,
   useState
 } from 'react'
-import { Modal, Pressable, StyleSheet, Text, useColorScheme } from 'react-native'
+import { Modal, Pressable, StyleSheet, useColorScheme, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { WebView as BaseWebView } from 'react-native-webview'
 import type {
@@ -272,6 +272,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
 
     const backgroundColor = session.dark ? BACKGROUND_COLORS.dark : BACKGROUND_COLORS.light
     const foregroundColor = session.dark ? BACKGROUND_COLORS.light : BACKGROUND_COLORS.dark
+    const closeTint = { backgroundColor: foregroundColor }
 
     return (
       <Modal
@@ -321,7 +322,9 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
               onPress={requestClose}
               style={styles.closeButton}
             >
-              <Text style={[styles.closeIcon, { color: foregroundColor }]}>✕</Text>
+              <View style={[styles.closeBackdrop, closeTint]} />
+              <View style={[styles.closeLine, styles.closeLineDown, closeTint]} />
+              <View style={[styles.closeLine, styles.closeLineUp, closeTint]} />
             </Pressable>
           ) : null}
         </SafeAreaView>
@@ -339,14 +342,30 @@ const styles = StyleSheet.create({
   },
   closeButton: {
     position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 44,
-    height: 44,
+    top: 46,
+    right: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center'
   },
-  closeIcon: {
-    fontSize: 22
+  // Tinted with the foreground colour so the circle reads on both themes.
+  closeBackdrop: {
+    ...StyleSheet.absoluteFill,
+    opacity: 0.08
+  },
+  closeLine: {
+    position: 'absolute',
+    width: 16,
+    height: 1,
+    borderRadius: 1
+  },
+  closeLineDown: {
+    transform: [{ rotate: '45deg' }]
+  },
+  closeLineUp: {
+    transform: [{ rotate: '-45deg' }]
   }
 })
