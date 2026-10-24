@@ -1,7 +1,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { createRef } from 'react'
 import { Linking } from 'react-native'
-import { BACKGROUND_COLORS, CLOSE_GRACE_MS, LINK_LOAD_TIMEOUT_MS } from './constants'
+import {
+  BACKGROUND_COLORS,
+  CLOSE_BUTTON_DELAY_MS,
+  CLOSE_GRACE_MS,
+  LINK_LOAD_TIMEOUT_MS
+} from './constants'
 import { LinkModal } from './LinkModal'
 import type { LinkModalHandle, LinkModalProps } from './types'
 import { sdkVersion } from './version'
@@ -114,14 +119,23 @@ describe('LinkModal – opening', () => {
 })
 
 describe('LinkModal – bridge', () => {
-  it('sends the meshSDKSpecs handshake and hides the native close once Link loads', () => {
+  it('sends the meshSDKSpecs handshake and never shows the native close once Link loads', () => {
     setup()
-    expect(screen.getByTestId('meshpay-link-close')).toBeTruthy()
+    expect(screen.queryByTestId('meshpay-link-close')).toBeNull()
     postFromLink({ type: 'loaded' })
     expect(webView().injectJavaScript).toHaveBeenCalledWith(
       `window.postMessage({"type":"meshSDKSpecs","payload":{"platform":"reactNative","version":${JSON.stringify(sdkVersion)}}}, '*');true;`
     )
+    act(() => jest.advanceTimersByTime(CLOSE_BUTTON_DELAY_MS))
     expect(screen.queryByTestId('meshpay-link-close')).toBeNull()
+  })
+
+  it('shows the native close after a delay while Link has not loaded', () => {
+    setup()
+    act(() => jest.advanceTimersByTime(CLOSE_BUTTON_DELAY_MS - 1))
+    expect(screen.queryByTestId('meshpay-link-close')).toBeNull()
+    act(() => jest.advanceTimersByTime(1))
+    expect(screen.getByTestId('meshpay-link-close')).toBeTruthy()
   })
 
   it.each([
@@ -233,6 +247,7 @@ describe('LinkModal – host-initiated close', () => {
 
   it('the native close button runs the same close sequence', () => {
     const { onExit } = setup()
+    act(() => jest.advanceTimersByTime(CLOSE_BUTTON_DELAY_MS))
     fireEvent.press(screen.getByTestId('meshpay-link-close'))
     expect(webView().injectJavaScript).toHaveBeenCalledWith(CLOSE_REQUESTED)
     act(() => jest.advanceTimersByTime(CLOSE_GRACE_MS))

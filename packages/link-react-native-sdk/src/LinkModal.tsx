@@ -25,7 +25,12 @@ import {
   isFromLinkOrigin,
   parseLinkMessage
 } from './bridge'
-import { BACKGROUND_COLORS, CLOSE_GRACE_MS, LINK_LOAD_TIMEOUT_MS } from './constants'
+import {
+  BACKGROUND_COLORS,
+  CLOSE_BUTTON_DELAY_MS,
+  CLOSE_GRACE_MS,
+  LINK_LOAD_TIMEOUT_MS
+} from './constants'
 import { openExternally } from './external'
 import { decideNavigation, decideNewWindow } from './navigation'
 import { getOrigin } from './origin'
@@ -77,7 +82,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
     const colorScheme = useColorScheme()
 
     const [session, setSession] = useState<Session | null>(null)
-    const [showCloseButton, setShowCloseButton] = useState(true)
+    const [showCloseButton, setShowCloseButton] = useState(false)
 
     const webViewRef = useRef<WebViewHandle>(null)
     const propsRef = useRef(props)
@@ -94,6 +99,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
     const awaitingHideRef = useRef(false)
     const loadTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
     const graceTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+    const closeButtonTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
     // Fail fast on a misconfigured integration: throws during render.
     if (visible) {
@@ -103,8 +109,10 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
     const clearTimers = useCallback(() => {
       clearTimeout(loadTimerRef.current)
       clearTimeout(graceTimerRef.current)
+      clearTimeout(closeButtonTimerRef.current)
       loadTimerRef.current = undefined
       graceTimerRef.current = undefined
+      closeButtonTimerRef.current = undefined
     }, [])
 
     const finish = useCallback(
@@ -163,8 +171,12 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       loadedRef.current = false
       canGoBackRef.current = false
       sessionRef.current = next
-      setShowCloseButton(true)
+      setShowCloseButton(false)
       setSession(next)
+      closeButtonTimerRef.current = setTimeout(
+        () => setShowCloseButton(true),
+        CLOSE_BUTTON_DELAY_MS
+      )
       loadTimerRef.current = setTimeout(
         () =>
           finish({
@@ -205,6 +217,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
           finish({ kind: 'exit', status: message.status })
         } else if (message?.type === 'loaded') {
           clearTimeout(loadTimerRef.current)
+          clearTimeout(closeButtonTimerRef.current)
           loadedRef.current = true
           setShowCloseButton(false)
           webViewRef.current?.injectJavaScript(buildSdkSpecsScript(sdkVersion))
