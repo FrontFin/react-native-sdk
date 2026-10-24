@@ -6,8 +6,7 @@
     "android": "react-native run-android",
     "ios": "react-native run-ios",
     "start": "react-native start",
-    "typecheck": "tsc --noEmit",
-    "mint-session": "node scripts/mint-session.mts"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@meshpayhq/link-react-native-sdk": "workspace:*",
@@ -28,7 +27,6 @@
     "@react-native/gradle-plugin": "0.87.1",
     "@react-native/metro-config": "0.87.1",
     "@react-native/typescript-config": "0.87.1",
-    "@types/node": "^24.13.3",
     "@types/react": "^19.2.0",
     "typescript": "^7.0.2"
   },

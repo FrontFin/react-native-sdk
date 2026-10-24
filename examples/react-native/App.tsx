@@ -20,8 +20,8 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 const THEMES: LinkTheme[] = ['system', 'light', 'dark']
 
 /**
- * Minimal example: paste a session token (mint one with `pnpm mint-session`,
- * see README) and the client ID it was minted for, then open Link.
+ * Minimal example: paste a session token and the client ID it was minted for,
+ * then open Link.
  *
  * The client secret never belongs in an app. A real integration mints the
  * session token on its own backend and sends only the token to the app.
@@ -61,7 +61,7 @@ export default function App() {
             style={[styles.input, { color: colors.text, borderColor: colors.border }]}
             value={token}
             onChangeText={setToken}
-            placeholder="Paste the token from pnpm mint-session"
+            placeholder="Paste a session token"
             placeholderTextColor={colors.muted}
             autoCapitalize="none"
             autoCorrect={false}

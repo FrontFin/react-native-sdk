@@ -23,15 +23,9 @@ pnpm ios            # or: pnpm android
 
 ## Getting a session token
 
-This example targets **production**. Mint a token on your machine:
+This example targets **production**. Mint a session token the way your backend does (an
+OAuth client-credentials grant, then `POST /v2/sessions`) and paste it into the app with
+the client ID it was minted for.
 
-```bash
-cp .env.example .env.local   # fill in CLIENT_ID and CLIENT_SECRET
-pnpm mint-session
-```
-
-It prints the client ID and a session token to paste into the app. The script mirrors
-what your backend does: an OAuth client-credentials grant, then `POST /v2/sessions`.
-
-**The client secret must never reach app code.** It stays in `.env.local` (gitignored) and
-is only read by the script.
+**The client secret must never reach app code.** Keep the exchange on a backend or your
+own machine.
