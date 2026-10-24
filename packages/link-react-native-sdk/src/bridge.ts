@@ -1,21 +1,23 @@
 import { SDK_PLATFORM } from './constants'
+import { log } from './logger'
 import { getOrigin } from './origin'
 import type { LinkExitStatus } from './types'
 
 /**
  * Messages from Link that the SDK acts on. Link also posts `transferFinished`,
  * `withdrawalRequested` and `brokerageAccountAccessToken` to React Native hosts;
- * they are dropped without being logged, because their payloads carry user data
- * and broker credentials.
+ * they are dropped, because their payloads carry user data and broker credentials.
  */
 export type LinkMessage = { type: 'close'; status: LinkExitStatus } | { type: 'loaded' }
 
 /**
  * Parse a `window.ReactNativeWebView.postMessage` payload from Link. Anything
  * that is not a known message — invalid JSON, a non-object, a missing `type` —
- * yields `null` and never throws.
+ * yields `null` and never throws. In development builds every incoming message
+ * is logged as received.
  */
 export function parseLinkMessage(data: unknown): LinkMessage | null {
+  log('message received', data)
   let message: unknown = data
   if (typeof data === 'string') {
     try {
