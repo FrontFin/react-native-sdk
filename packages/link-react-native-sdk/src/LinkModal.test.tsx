@@ -245,6 +245,15 @@ describe('LinkModal – host-initiated close', () => {
     expect(onExit).toHaveBeenCalledWith({ status: 'success' })
   })
 
+  it('a close just before the load timeout still reports canceled, not load-timeout', () => {
+    const { onExit, onError, ref } = setup()
+    act(() => jest.advanceTimersByTime(LINK_LOAD_TIMEOUT_MS - CLOSE_GRACE_MS / 2))
+    act(() => ref.current?.close())
+    act(() => jest.advanceTimersByTime(CLOSE_GRACE_MS))
+    expect(onError).not.toHaveBeenCalled()
+    expect(onExit).toHaveBeenCalledWith({ status: 'canceled' })
+  })
+
   it('the native close button runs the same close sequence', () => {
     const { onExit } = setup()
     act(() => jest.advanceTimersByTime(CLOSE_BUTTON_DELAY_MS))

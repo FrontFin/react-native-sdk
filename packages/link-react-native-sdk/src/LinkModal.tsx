@@ -140,6 +140,9 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
         return
       }
       closingRef.current = true
+      // The host asked to close, so a slow load must not turn it into an error.
+      clearTimeout(loadTimerRef.current)
+      loadTimerRef.current = undefined
       webViewRef.current?.injectJavaScript(buildCloseRequestedScript())
       graceTimerRef.current = setTimeout(
         () => finish({ kind: 'exit', status: 'canceled' }),
