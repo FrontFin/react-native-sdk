@@ -235,7 +235,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       if (!current) {
         return false
       }
-      const decision = decideNavigation(request.url, request.isTopFrame ?? true, current.origin)
+      const decision = decideNavigation(request.url, request.isTopFrame, current.origin)
       if (decision.action === 'open-external') {
         openExternally(decision)
       }

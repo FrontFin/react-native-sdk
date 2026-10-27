@@ -35,7 +35,11 @@ const BLOCK: NavigationDecision = { action: 'block' }
  * - The session's own Link origin loads in the WebView; any other `https` page in
  *   the main frame (OAuth, on-ramp, exchange handoff) opens externally, so
  *   universal links and App Links can reach the wallet or exchange app.
- * - Subframes may load any `https` page (captcha, payment iframes).
+ * - Subframes may load any `https` page (captcha, payment iframes). On Android,
+ *   react-native-webview always reports `isTopFrame: true` and drops
+ *   `isForMainFrame`, so a navigation inside an iframe (a click, some redirects)
+ *   is treated as main-frame and opens externally. An iframe's initial load never
+ *   reaches this callback on Android, so captcha and payment iframes still load.
  * - Custom schemes (wallet deep links) go to the OS.
  */
 export function decideNavigation(

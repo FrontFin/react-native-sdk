@@ -290,6 +290,12 @@ describe('LinkModal – navigation', () => {
     expect(Linking.openURL).not.toHaveBeenCalled()
   })
 
+  it('opens a cross-origin iframe navigation externally on Android, where every request is top-frame', () => {
+    setup()
+    expect(navigate('https://newassets.hcaptcha.com/challenge', true)).toBe(false)
+    expect(Linking.openURL).toHaveBeenCalledWith('https://newassets.hcaptcha.com/challenge')
+  })
+
   it('hands other pages and wallet links to the OS', () => {
     setup()
     expect(navigate('https://www.coinbase.com/oauth')).toBe(false)
