@@ -102,7 +102,8 @@ describe('LinkModal – opening', () => {
       `window.meshSdkPlatform = "reactNative";window.meshSdkVersion = ${JSON.stringify(sdkVersion)};true;`
     )
     expect(webView().props.originWhitelist).toEqual(['*'])
-    expect(webView().props.incognito).toBe(true)
+    // incognito wipes the host app's cookies on Android and Link's storage on iOS.
+    expect(webView().props.incognito).toBeUndefined()
   })
 
   it('throws during render for a blank clientId', () => {

@@ -316,7 +316,6 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
             javaScriptCanOpenWindowsAutomatically
             allowFileAccess={false}
             mixedContentMode="never"
-            incognito
             bounces={false}
             webviewDebuggingEnabled={__DEV__}
             onMessage={onMessage}
