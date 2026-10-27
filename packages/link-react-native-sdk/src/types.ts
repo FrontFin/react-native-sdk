@@ -6,7 +6,10 @@ export type LinkEnvironment = 'dev' | 'prod' | 'sbx'
 export type LinkTheme = 'dark' | 'light' | 'system'
 
 export type LinkErrorCode =
-  /** The Link page failed to load (network error or an HTTP error on the page itself). */
+  /**
+   * The Link page failed to load (network error or an HTTP error on the page
+   * itself), or Link was not opened because `token` or `clientId` is blank.
+   */
   | 'load-error'
   /** The Link page did not load within the timeout. */
   | 'load-timeout'

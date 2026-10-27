@@ -102,10 +102,8 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
     const graceTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
     const closeButtonTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
-    // Fail fast on a misconfigured integration: throws during render.
-    if (visible) {
-      buildLinkUrl(token, clientId, options ?? {}, colorScheme)
-    }
+    const trimmedToken = typeof token === 'string' ? token.trim() : ''
+    const trimmedClientId = typeof clientId === 'string' ? clientId.trim() : ''
 
     const clearTimers = useCallback(() => {
       clearTimeout(loadTimerRef.current)
@@ -162,7 +160,20 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       if (session || sessionRef.current || awaitingHideRef.current) {
         return
       }
-      const { href, origin } = buildLinkUrl(token, clientId, options ?? {}, colorScheme)
+      // A misconfigured integration is reported, not thrown: a render-time throw
+      // would take down the host app.
+      const missing = !trimmedToken ? 'token' : !trimmedClientId ? 'clientId' : null
+      if (missing) {
+        awaitingHideRef.current = true
+        propsRef.current.onError?.({ code: 'load-error', message: `${missing} is required.` })
+        return
+      }
+      const { href, origin } = buildLinkUrl(
+        trimmedToken,
+        trimmedClientId,
+        options ?? {},
+        colorScheme
+      )
       const theme = options?.theme ?? 'system'
       const next: Session = {
         id: nextSessionId++,
@@ -192,7 +203,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
           }),
         LINK_LOAD_TIMEOUT_MS
       )
-    }, [visible, session, token, clientId, options, colorScheme, finish, requestClose])
+    }, [visible, session, trimmedToken, trimmedClientId, options, colorScheme, finish, requestClose])
 
     // Unmount: tear down silently.
     useEffect(

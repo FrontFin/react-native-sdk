@@ -106,9 +106,16 @@ describe('LinkModal – opening', () => {
     expect(webView().props.incognito).toBeUndefined()
   })
 
-  it('throws during render for a blank clientId', () => {
-    jest.spyOn(console, 'error').mockImplementation(() => {})
-    expect(() => setup({ clientId: '  ' })).toThrow('clientId is required')
+  it.each([
+    ['token', { token: '  ' }],
+    ['clientId', { clientId: '' }]
+  ])('reports a blank %s through onError instead of opening Link', (field, overrides) => {
+    const { onError, rerender } = setup(overrides)
+    expect(isOpen()).toBe(false)
+    expect(onError).toHaveBeenCalledTimes(1)
+    expect(onError).toHaveBeenCalledWith({ code: 'load-error', message: `${field} is required.` })
+    rerender({ ...overrides, options: {} })
+    expect(onError).toHaveBeenCalledTimes(1)
   })
 
   it('uses the dark background for the dark theme', () => {
