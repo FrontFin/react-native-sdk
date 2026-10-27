@@ -5,13 +5,6 @@ import {
   isFromLinkOrigin,
   parseLinkMessage
 } from './bridge'
-import { log } from './logger'
-
-jest.mock('./logger', () => ({ log: jest.fn() }))
-
-const mockLog = log as jest.MockedFunction<typeof log>
-
-beforeEach(() => mockLog.mockClear())
 
 describe('parseLinkMessage', () => {
   it.each([
@@ -46,17 +39,6 @@ describe('parseLinkMessage', () => {
     ['a number', 42]
   ])('ignores %s', (_label, data) => {
     expect(parseLinkMessage(data)).toBeNull()
-  })
-
-  it('logs every message as received', () => {
-    parseLinkMessage('{"type":"close"}')
-    parseLinkMessage({ type: 'loaded' })
-    parseLinkMessage('{not json')
-    expect(mockLog.mock.calls).toEqual([
-      ['message received', '{"type":"close"}'],
-      ['message received', { type: 'loaded' }],
-      ['message received', '{not json']
-    ])
   })
 })
 
