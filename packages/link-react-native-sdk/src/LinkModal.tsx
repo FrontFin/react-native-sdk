@@ -98,6 +98,9 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
     // Set when a session ends while `visible` is still true, so Link does not
     // reopen until the host sets `visible` to false and back.
     const awaitingHideRef = useRef(false)
+    // Set when the host hides Link during the current session. A session that
+    // ends after the host hid it and showed it again must not wait for a hide.
+    const hiddenByHostRef = useRef(false)
     const loadTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
     const graceTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
     const closeButtonTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -122,7 +125,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
         doneRef.current = true
         clearTimers()
         sessionRef.current = null
-        awaitingHideRef.current = visibleRef.current
+        awaitingHideRef.current = visibleRef.current && !hiddenByHostRef.current
         setSession(null)
         if (outcome.kind === 'exit') {
           propsRef.current.onExit?.({ status: outcome.status })
@@ -154,6 +157,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
     useEffect(() => {
       if (!visible) {
         awaitingHideRef.current = false
+        hiddenByHostRef.current = true
         requestClose()
         return
       }
@@ -183,6 +187,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       }
       doneRef.current = false
       closingRef.current = false
+      hiddenByHostRef.current = false
       loadedRef.current = false
       canGoBackRef.current = false
       sessionRef.current = next

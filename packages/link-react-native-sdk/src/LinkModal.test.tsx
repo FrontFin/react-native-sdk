@@ -242,6 +242,16 @@ describe('LinkModal – host-initiated close', () => {
     expect(isOpen()).toBe(false)
   })
 
+  it('reopens when visible goes false and back true within the grace period', () => {
+    const { onExit, rerender } = setup()
+    rerender({ visible: false })
+    rerender({ visible: true })
+    act(() => jest.advanceTimersByTime(CLOSE_GRACE_MS))
+    expect(onExit).toHaveBeenCalledTimes(1)
+    expect(onExit).toHaveBeenCalledWith({ status: 'canceled' })
+    expect(isOpen()).toBe(true)
+  })
+
   it("uses Link's reported status when it answers within the grace period", () => {
     const { onExit, ref } = setup()
     act(() => ref.current?.close())
