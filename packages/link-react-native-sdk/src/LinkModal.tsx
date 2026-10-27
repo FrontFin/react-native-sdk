@@ -208,7 +208,16 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
           }),
         LINK_LOAD_TIMEOUT_MS
       )
-    }, [visible, session, trimmedToken, trimmedClientId, options, colorScheme, finish, requestClose])
+    }, [
+      visible,
+      session,
+      trimmedToken,
+      trimmedClientId,
+      options,
+      colorScheme,
+      finish,
+      requestClose
+    ])
 
     // Unmount: tear down silently.
     useEffect(
