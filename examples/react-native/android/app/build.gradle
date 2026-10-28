@@ -79,7 +79,7 @@ android {
 
     namespace "com.meshpay.link.example"
     defaultConfig {
-        applicationId "com.meshpay.link.example"
+        applicationId "com.meshpay.reactnative.example"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
