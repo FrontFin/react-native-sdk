@@ -10,7 +10,7 @@ import {
   useState
 } from 'react'
 import { Modal, StyleSheet, useColorScheme } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { WebView as BaseWebView } from 'react-native-webview'
 import type {
   ShouldStartLoadRequest,
@@ -322,39 +322,46 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
         presentationStyle="fullScreen"
         onRequestClose={onRequestClose}
       >
-        <SafeAreaView style={[styles.container, { backgroundColor }]}>
-          <WebView
-            key={session.id}
-            ref={webViewRef}
-            testID="meshpay-link-webview"
-            source={{ uri: session.href }}
-            style={[styles.webView, { backgroundColor }]}
-            // Every URL reaches onShouldStartLoadWithRequest; the policy decides.
-            // A narrower whitelist would let react-native-webview route the rest
-            // through `Linking.canOpenURL`, which drops wallet deep links.
-            originWhitelist={['*']}
-            javaScriptEnabled
-            domStorageEnabled
-            injectedJavaScriptBeforeContentLoaded={DOCUMENT_START_SCRIPT}
-            injectedJavaScriptBeforeContentLoadedForMainFrameOnly
-            setSupportMultipleWindows
-            javaScriptCanOpenWindowsAutomatically
-            allowFileAccess={false}
-            mixedContentMode="never"
-            bounces={false}
-            webviewDebuggingEnabled={__DEV__}
-            onMessage={onMessage}
-            onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
-            onOpenWindow={onOpenWindow}
-            onNavigationStateChange={onNavigationStateChange}
-            onLoad={onLoad}
-            onError={onLoadFailed}
-            onHttpError={onLoadFailed}
-            onContentProcessDidTerminate={onProcessGone}
-            onRenderProcessGone={onProcessGone}
-          />
-          {showCloseButton ? <CloseButton color={foregroundColor} onPress={requestClose} /> : null}
-        </SafeAreaView>
+        {/* A Modal is a separate native view hierarchy on iOS, so the app-root
+            provider never reaches it. Without one here the SafeAreaView reads its
+            insets once on mount and never follows rotation or inset changes. */}
+        <SafeAreaProvider>
+          <SafeAreaView style={[styles.container, { backgroundColor }]}>
+            <WebView
+              key={session.id}
+              ref={webViewRef}
+              testID="meshpay-link-webview"
+              source={{ uri: session.href }}
+              style={[styles.webView, { backgroundColor }]}
+              // Every URL reaches onShouldStartLoadWithRequest; the policy decides.
+              // A narrower whitelist would let react-native-webview route the rest
+              // through `Linking.canOpenURL`, which drops wallet deep links.
+              originWhitelist={['*']}
+              javaScriptEnabled
+              domStorageEnabled
+              injectedJavaScriptBeforeContentLoaded={DOCUMENT_START_SCRIPT}
+              injectedJavaScriptBeforeContentLoadedForMainFrameOnly
+              setSupportMultipleWindows
+              javaScriptCanOpenWindowsAutomatically
+              allowFileAccess={false}
+              mixedContentMode="never"
+              bounces={false}
+              webviewDebuggingEnabled={__DEV__}
+              onMessage={onMessage}
+              onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
+              onOpenWindow={onOpenWindow}
+              onNavigationStateChange={onNavigationStateChange}
+              onLoad={onLoad}
+              onError={onLoadFailed}
+              onHttpError={onLoadFailed}
+              onContentProcessDidTerminate={onProcessGone}
+              onRenderProcessGone={onProcessGone}
+            />
+            {showCloseButton ? (
+              <CloseButton color={foregroundColor} onPress={requestClose} />
+            ) : null}
+          </SafeAreaView>
+        </SafeAreaProvider>
       </Modal>
     )
   }
