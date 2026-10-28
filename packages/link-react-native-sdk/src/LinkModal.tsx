@@ -95,6 +95,10 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
     const closingRef = useRef(false)
     const loadedRef = useRef(false)
     const canGoBackRef = useRef(false)
+    // Set when the current top-frame document failed after Link loaded. That
+    // error page is same-origin but has no Link close control, so the native
+    // close must stay until the next navigation starts.
+    const navigationFailedRef = useRef(false)
     // Set when a session ends while `visible` is still true, so Link does not
     // reopen until the host sets `visible` to false and back.
     const awaitingHideRef = useRef(false)
@@ -190,6 +194,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       hiddenByHostRef.current = false
       loadedRef.current = false
       canGoBackRef.current = false
+      navigationFailedRef.current = false
       sessionRef.current = next
       setShowCloseButton(false)
       setSession(next)
@@ -248,6 +253,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
           clearTimeout(loadTimerRef.current)
           clearTimeout(closeButtonTimerRef.current)
           loadedRef.current = true
+          navigationFailedRef.current = false
           setShowCloseButton(false)
           webViewRef.current?.injectJavaScript(buildSdkSpecsScript(sdkVersion))
         }
@@ -279,7 +285,9 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       canGoBackRef.current = navigation.canGoBack
       if (current && loadedRef.current) {
         // Link draws its own close; the native one is the way out everywhere else.
-        setShowCloseButton(getOrigin(navigation.url) !== current.origin)
+        setShowCloseButton(
+          navigationFailedRef.current || getOrigin(navigation.url) !== current.origin
+        )
       }
     }, [])
 
@@ -292,12 +300,17 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       }
     }, [requestClose])
 
+    // A new top-frame navigation replaces any failed document.
+    const onLoadStart = useCallback(() => {
+      navigationFailedRef.current = false
+    }, [])
     const onLoad = useCallback(() => clearTimeout(loadTimerRef.current), [])
     // Before Link has loaded, a failed page means Link could not be shown. After
     // that, a failed navigation must not discard a session the user may be
     // halfway through: surface the native close button instead.
     const onLoadFailed = useCallback(() => {
       if (loadedRef.current) {
+        navigationFailedRef.current = true
         setShowCloseButton(true)
       } else {
         fail('load-error', 'The Link page failed to load.')
@@ -351,6 +364,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
               onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
               onOpenWindow={onOpenWindow}
               onNavigationStateChange={onNavigationStateChange}
+              onLoadStart={onLoadStart}
               onLoad={onLoad}
               onError={onLoadFailed}
               onHttpError={onLoadFailed}

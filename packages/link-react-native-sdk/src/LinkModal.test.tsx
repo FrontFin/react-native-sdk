@@ -229,6 +229,23 @@ describe('LinkModal – load errors', () => {
       expect(screen.getByTestId('meshpay-link-close')).toBeTruthy()
     }
   )
+
+  it('keeps the native close on a same-origin error page until the next navigation', () => {
+    setup()
+    postFromLink({ type: 'loaded' })
+    // The native order for a failed navigation: start, HTTP error, then finish.
+    act(() => {
+      webView().props.onLoadStart?.({ nativeEvent: { url: `${LINK_PAGE}missing` } })
+      webView().props.onHttpError?.({ nativeEvent: { statusCode: 500 } })
+      webView().props.onNavigationStateChange?.({ url: `${LINK_PAGE}missing`, canGoBack: true })
+    })
+    expect(screen.getByTestId('meshpay-link-close')).toBeTruthy()
+    act(() => {
+      webView().props.onLoadStart?.({ nativeEvent: { url: LINK_PAGE } })
+      webView().props.onNavigationStateChange?.({ url: LINK_PAGE, canGoBack: false })
+    })
+    expect(screen.queryByTestId('meshpay-link-close')).toBeNull()
+  })
 })
 
 describe('LinkModal – host-initiated close', () => {
