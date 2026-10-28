@@ -234,9 +234,15 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       [clearTimers]
     )
 
+    // Once the host has asked to close, it was promised `onExit`. A WebView that
+    // fails during the grace period can no longer answer, so end it right away.
     const fail = useCallback(
       (code: LinkError['code'], message: string) =>
-        finish({ kind: 'error', error: { code, message } }),
+        finish(
+          closingRef.current
+            ? { kind: 'exit', status: 'canceled' }
+            : { kind: 'error', error: { code, message } }
+        ),
       [finish]
     )
 
@@ -309,7 +315,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
     // that, a failed navigation must not discard a session the user may be
     // halfway through: surface the native close button instead.
     const onLoadFailed = useCallback(() => {
-      if (loadedRef.current) {
+      if (loadedRef.current && !closingRef.current) {
         navigationFailedRef.current = true
         setShowCloseButton(true)
       } else {

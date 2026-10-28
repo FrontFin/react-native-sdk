@@ -289,6 +289,32 @@ describe('LinkModal – host-initiated close', () => {
     expect(onExit).toHaveBeenCalledWith({ status: 'canceled' })
   })
 
+  it.each([
+    ['onError', false],
+    ['onHttpError', false],
+    ['onHttpError', true],
+    ['onRenderProcessGone', false],
+    ['onContentProcessDidTerminate', true]
+  ])(
+    '%s during the grace period (loaded: %s) reports canceled at once, not an error',
+    (handler, loaded) => {
+      const { onExit, onError, ref } = setup()
+      if (loaded) {
+        postFromLink({ type: 'loaded' })
+      }
+      act(() => ref.current?.close())
+      act(() => {
+        webView().props[handler]?.({ nativeEvent: {} })
+      })
+      expect(onError).not.toHaveBeenCalled()
+      expect(onExit).toHaveBeenCalledTimes(1)
+      expect(onExit).toHaveBeenCalledWith({ status: 'canceled' })
+      expect(isOpen()).toBe(false)
+      act(() => jest.advanceTimersByTime(CLOSE_GRACE_MS))
+      expect(onExit).toHaveBeenCalledTimes(1)
+    }
+  )
+
   it('the native close button runs the same close sequence', () => {
     const { onExit } = setup()
     act(() => jest.advanceTimersByTime(CLOSE_BUTTON_DELAY_MS))
