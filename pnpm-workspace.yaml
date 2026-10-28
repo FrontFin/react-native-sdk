@@ -1,0 +1,22 @@
+packages:
+  - 'packages/*'
+  - 'examples/*'
+
+# --- Supply-chain policy (SR-16) ---
+# 1440 minutes = 24h cooldown before a freshly published version can be
+# resolved, so a compromised release has time to be flagged and unpublished.
+# Strict mode makes a violation a hard install failure rather than a silent
+# fallback to an older version.
+#
+# NOTE THE UNITS: pnpm counts MINUTES here; npm's `min-release-age` in .npmrc
+# counts DAYS. 24h is 1440 here and 1 there. Do not copy one into the other.
+minimumReleaseAge: 1440
+minimumReleaseAgeStrict: true
+
+# Link workspace packages instead of resolving them from the registry, so the
+# example app builds against the local SDK source before it is ever published.
+linkWorkspacePackages: true
+
+# pnpm 11 makes any dependency with an install script that is missing here a
+# hard install failure. Keep every value an explicit true/false.
+allowBuilds: {}

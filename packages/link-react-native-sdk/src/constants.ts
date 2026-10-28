@@ -1,0 +1,35 @@
+import type { LinkEnvironment } from './types'
+
+export const LINK_URLS: Record<LinkEnvironment, string> = {
+  dev: 'https://link.dev.meshpay.com',
+  prod: 'https://link.meshpay.com',
+  sbx: 'https://link.sbx.meshpay.com'
+}
+
+/** Platform identifier announced to Link. Link only recognises this exact string. */
+export const SDK_PLATFORM = 'reactNative'
+
+/**
+ * How long to wait for the Link page to load before reporting `load-timeout`.
+ * Generous so a slow connection doesn't get a false positive, but bounded so a
+ * dead host isn't a silent dead-end.
+ */
+export const LINK_LOAD_TIMEOUT_MS = 15000
+
+/**
+ * How long a host-initiated close waits for Link to answer `closeRequested` with
+ * its own `close` (which carries the session status) before tearing down anyway.
+ */
+export const CLOSE_GRACE_MS = 1000
+
+/**
+ * How long the native close button stays hidden after a session opens. If Link
+ * reports `loaded` sooner, it never appears (Link draws its own close).
+ */
+export const CLOSE_BUTTON_DELAY_MS = 3000
+
+/** Background shown behind the WebView while Link loads, per resolved theme. */
+export const BACKGROUND_COLORS = {
+  dark: '#0E0D0D',
+  light: '#FBFBFB'
+} as const

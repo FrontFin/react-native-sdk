@@ -1,0 +1,166 @@
+import { type LinkError, type LinkExitSummary, LinkModal } from '@meshpayhq/link-react-native-sdk'
+import { useState } from 'react'
+import {
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  useColorScheme
+} from 'react-native'
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
+import { CustomInput } from './CustomInput'
+
+/**
+ * Minimal example: paste a session token and the client ID it was minted for,
+ * then open Link.
+ *
+ * The client secret never belongs in an app. A real integration mints the
+ * session token on its own backend and sends only the token to the app.
+ */
+export default function App() {
+  const isDarkMode = useColorScheme() === 'dark'
+  const [token, setToken] = useState('')
+  const [clientId, setClientId] = useState('')
+  const [language, setLanguage] = useState('en')
+  const [open, setOpen] = useState(false)
+  const [result, setResult] = useState('')
+
+  const canOpen = token.trim().length > 0 && clientId.trim().length > 0
+
+  const onExit = ({ status }: LinkExitSummary) => {
+    setOpen(false)
+    setResult(`onExit: ${status}`)
+  }
+
+  const onError = (error: LinkError) => {
+    setOpen(false)
+    setResult(`onError: ${error.code} — ${error.message}`)
+  }
+
+  const colors = isDarkMode ? darkColors : lightColors
+
+  return (
+    <SafeAreaProvider>
+      <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
+      <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <Text style={[styles.title, { color: colors.text }]}>Meshpay React Native Example</Text>
+
+          <Text style={[styles.label, { color: colors.text }]}>Session token</Text>
+          <CustomInput
+            label="session token"
+            value={token}
+            onChangeText={setToken}
+            placeholder="Paste a session token"
+            inputStyle={styles.input}
+            colors={colors}
+          />
+
+          <Text style={[styles.label, { color: colors.text }]}>Client ID</Text>
+          <CustomInput
+            label="client ID"
+            value={clientId}
+            onChangeText={setClientId}
+            placeholder="The client ID the token was minted for"
+            inputStyle={styles.input}
+            colors={colors}
+          />
+
+          <Text style={[styles.label, { color: colors.text }]}>Language</Text>
+          <TextInput
+            style={[styles.input, { color: colors.text, borderColor: colors.border }]}
+            value={language}
+            onChangeText={setLanguage}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+
+          <Pressable
+            disabled={!canOpen}
+            onPress={() => {
+              setResult('')
+              setOpen(true)
+            }}
+            style={[styles.button, { backgroundColor: canOpen ? colors.accent : colors.muted }]}
+          >
+            <Text style={styles.buttonText}>Open Link</Text>
+          </Pressable>
+
+          {result ? <Text style={[styles.result, { color: colors.text }]}>{result}</Text> : null}
+        </ScrollView>
+      </SafeAreaView>
+
+      <LinkModal
+        visible={open}
+        token={token}
+        clientId={clientId}
+        options={{ language: language.trim() || undefined }}
+        onExit={onExit}
+        onError={onError}
+      />
+    </SafeAreaProvider>
+  )
+}
+
+const lightColors = {
+  background: '#FFFFFF',
+  text: '#111111',
+  muted: '#9A9A9A',
+  border: '#D0D0D0',
+  accent: '#3F51F5',
+  // A deeper yellow on white, so "Paste" stays readable.
+  paste: '#E0A800'
+}
+
+const darkColors = {
+  background: '#0E0D0D',
+  text: '#F5F5F5',
+  muted: '#6B6B6B',
+  border: '#3A3A3A',
+  accent: '#5C6CFF',
+  paste: '#FFD60A'
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1
+  },
+  content: {
+    padding: 20,
+    gap: 8
+  },
+  title: {
+    fontSize: 22,
+    fontWeight: '600',
+    marginBottom: 12
+  },
+  label: {
+    fontSize: 14,
+    fontWeight: '500',
+    marginTop: 8
+  },
+  input: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15
+  },
+  button: {
+    marginTop: 20,
+    borderRadius: 8,
+    paddingVertical: 14,
+    alignItems: 'center'
+  },
+  buttonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '600'
+  },
+  result: {
+    marginTop: 16,
+    fontSize: 14
+  }
+})

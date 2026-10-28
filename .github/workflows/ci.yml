@@ -1,0 +1,134 @@
+# Runs on pull requests to main and on manual triggers. Same jobs and step order as
+# FrontFin/mesh-react-native-sdk's CI, with pnpm and Biome instead of yarn and ESLint:
+# type check, lint, unit tests, SonarQube, build, build check, then the unused
+# dependency, strict licence and circular dependency checks.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.ref }}-${{ github.workflow }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SDK_DIRECTORY: packages/link-react-native-sdk
+      # Exposed to `if:` below so SonarQube is skipped until the secret exists.
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+    steps:
+      - name: Checkout 🛎️
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Node 📚
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      # pnpm comes from Corepack, pinned by `packageManager` in package.json.
+      - name: Activate pinned pnpm 📌
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+        run: |
+          corepack enable
+          corepack prepare --activate
+          pnpm --version
+
+      # --ignore-scripts blocks dependency lifecycle scripts (SR-16); anything this
+      # repo needs runs as its own step below.
+      - name: Install node modules 📦
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # src/version.ts is generated and gitignored; the root postinstall that
+      # normally writes it does not run with --ignore-scripts.
+      - name: Generate SDK version file 🏷️
+        run: pnpm --filter @meshpayhq/link-react-native-sdk run updateVersion
+
+      - name: Run type check 🩺
+        run: pnpm typecheck
+
+      - name: Run linter 🧹
+        run: pnpm check
+
+      - name: Run unit tests ⚛️
+        run: pnpm test:coverage
+
+      - name: SonarQube Scan
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@40f5b61913e891f9d316696628698051136015be # v6.0.0
+
+      - name: Build package 📦
+        run: pnpm build
+
+      - name: Check build 🕵️‍♂️
+        run: pnpm --filter @meshpayhq/link-react-native-sdk run check:build
+
+      # The three audits below run through `npm exec`, exactly as in the legacy CI:
+      # tldrlegal's pinned `legally` dependency breaks when pnpm dlx resolves it.
+      - name: Check for unused dependencies 🔍
+        working-directory: ${{ env.SDK_DIRECTORY }}
+        # depcheck exits non-zero when it finds unused dependencies or fails to run.
+        run: npm exec --ignore-scripts -q --yes -- depcheck@1.4.7 --skip-missing
+
+      - name: Check for strict licenses 🪪
+        working-directory: ${{ env.SDK_DIRECTORY }}
+        run: |
+          licenses=$(npm exec --ignore-scripts -q --yes -- tldrlegal@1.0.11)
+          echo "$licenses"
+          declare -a strict=("Must Give Credit"  "Must Disclose Source"  "Must Include Original")
+          for license in "${strict[@]}"; do echo "$licenses" | grep "$license" | grep -Eoq " 0 " && echo "OK: $license" || { echo "FAIL: $license"; exit 1; }; done
+
+      - name: Check for circular dependencies ♻️
+        working-directory: ${{ env.SDK_DIRECTORY }}
+        run: npm exec --ignore-scripts -q --yes -- madge@8.0.0 --circular --no-spinner --extensions ts,tsx src/
+
+  # The peer ranges promise React 18.3 / React Native 0.76, but the workspace
+  # develops on the latest. This job runs the same type check and unit tests
+  # against the oldest supported peers, pinned in compat/oldest.
+  oldest-supported-peers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: compat/oldest
+
+    steps:
+      - name: Checkout 🛎️
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Node 📚
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      # src/version.ts is generated, so write it before copying the sources in.
+      - name: Copy SDK sources 📂
+        run: |
+          node ../../packages/link-react-native-sdk/tools/update-version.js
+          cp -R ../../packages/link-react-native-sdk/{src,test-vectors,babel.config.cjs} .
+
+      - name: Install oldest supported peers 📦
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Run type check 🩺
+        run: npm run typecheck
+
+      - name: Run unit tests ⚛️
+        run: npm test
