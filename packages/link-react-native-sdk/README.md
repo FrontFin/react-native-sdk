@@ -11,7 +11,8 @@ npm install @meshpayhq/link-react-native-sdk react-native-webview react-native-s
 `react-native-webview` and `react-native-safe-area-context` are native modules: run
 `pod install` in `ios/` afterwards. Both ship with Expo, so no config plugin is needed there.
 
-Requires React 19+ and React Native 0.76+.
+Requires React 18.3+ and React Native 0.76+, with `react-native-webview` 13.12+ and
+`react-native-safe-area-context` 4+.
 
 ## Usage
 

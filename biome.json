@@ -13,7 +13,11 @@
       "!**/ios",
       "!**/android",
       "!**/vendor",
-      "!packages/link-react-native-sdk/src/version.ts"
+      "!packages/link-react-native-sdk/src/version.ts",
+      "!**/package-lock.json",
+      "!compat/*/src",
+      "!compat/*/test-vectors",
+      "!compat/*/babel.config.cjs"
     ]
   },
   "assist": {

@@ -15,6 +15,11 @@ coverage/
 # SDK can report its own version in the meshSDKSpecs handshake. Never committed.
 packages/*/src/version.ts
 
+# Copied in from the SDK by the oldest-supported-peers CI job.
+compat/*/src/
+compat/*/test-vectors/
+compat/*/babel.config.cjs
+
 # Local secrets — commit .env.example instead
 .env
 .env.*

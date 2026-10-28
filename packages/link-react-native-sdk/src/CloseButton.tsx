@@ -39,7 +39,11 @@ const styles = StyleSheet.create({
   },
   // Tinted with the foreground colour so the circle reads on both themes.
   backdrop: {
-    ...StyleSheet.absoluteFill,
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     opacity: 0.08
   },
   line: {

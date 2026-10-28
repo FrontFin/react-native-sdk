@@ -97,3 +97,38 @@ jobs:
       - name: Check for circular dependencies ♻️
         working-directory: ${{ env.SDK_DIRECTORY }}
         run: npm exec --ignore-scripts -q --yes -- madge@8.0.0 --circular --no-spinner --extensions ts,tsx src/
+
+  # The peer ranges promise React 18.3 / React Native 0.76, but the workspace
+  # develops on the latest. This job runs the same type check and unit tests
+  # against the oldest supported peers, pinned in compat/oldest.
+  oldest-supported-peers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: compat/oldest
+
+    steps:
+      - name: Checkout 🛎️
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Node 📚
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      # src/version.ts is generated, so write it before copying the sources in.
+      - name: Copy SDK sources 📂
+        run: |
+          node ../../packages/link-react-native-sdk/tools/update-version.js
+          cp -R ../../packages/link-react-native-sdk/{src,test-vectors,babel.config.cjs} .
+
+      - name: Install oldest supported peers 📦
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Run type check 🩺
+        run: npm run typecheck
+
+      - name: Run unit tests ⚛️
+        run: npm test
