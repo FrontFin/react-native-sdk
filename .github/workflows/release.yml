@@ -170,14 +170,20 @@ jobs:
 
       # Makes a re-run safe when a previous run published but failed before the
       # GitHub release: npm versions are immutable, so publishing again would fail.
+      # npm records the commit each version was published from as `gitHead`, so the
+      # skip only applies to that same commit. A different commit (a later merge that
+      # kept the version) fails here instead of tagging code that isn't on npm.
       - name: Check if version is already on npm 🔎
         id: published
         run: |
-          if npm view "${PACKAGE_NAME}@${VERSION}" version --registry https://registry.npmjs.org > /dev/null 2>&1; then
-            echo "${PACKAGE_NAME}@${VERSION} is already published — skipping npm publish"
+          if ! PUBLISHED_SHA=$(npm view "${PACKAGE_NAME}@${VERSION}" gitHead --registry https://registry.npmjs.org 2> /dev/null); then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          elif [[ "$PUBLISHED_SHA" == "$GITHUB_SHA" ]]; then
+            echo "${PACKAGE_NAME}@${VERSION} is already published from ${GITHUB_SHA} — skipping npm publish"
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::error::${PACKAGE_NAME}@${VERSION} is already on npm, published from ${PUBLISHED_SHA:-an unknown commit}, not ${GITHUB_SHA}. Tag that commit as v${VERSION} and create its GitHub release by hand, or bump the version."
+            exit 1
           fi
 
       # OIDC trusted publishing requires npm >= 11.5.1; pin for reproducible releases
@@ -266,7 +272,7 @@ jobs:
         #
         # HEAD_COMMIT_MSG is passed via env and never interpolated into the
         # script, so a crafted commit message can't inject shell.
-        if: ${{ always() && vars.RELEASE_SLACK_AUDIENCE != '' }}
+        if: ${{ always() && vars['RELEASE_SLACK_AUDIENCE'] != '' }}
         continue-on-error: true
         env:
           HEAD_COMMIT_MSG: ${{ github.event.head_commit.message }}
@@ -285,11 +291,9 @@ jobs:
           # Sanitize for Slack mrkdwn: escape & < > (& FIRST, else it double-
           # escapes the entities below) and drop backticks (an odd count would
           # open an unterminated code span that swallows the rest of the message).
-          TITLE=$SUBJECT
-          TITLE=${TITLE//&/&amp;}
-          TITLE=${TITLE//</&lt;}
-          TITLE=${TITLE//>/&gt;}
-          TITLE=${TITLE//\`/}
+          # sed, not ${TITLE//&/&amp;}: from bash 5.2 an unquoted & in a pattern
+          # substitution's replacement expands to the matched text.
+          TITLE=$(printf '%s' "$SUBJECT" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/`//g')
           # Pull the trailing (#NN) squash-merge ref and turn it into a link. The
           # link markup (< >) is ours, built AFTER sanitization so it isn't escaped.
           PR_NUM=$(printf '%s' "$SUBJECT" | grep -oE '\(#[0-9]+\)$' | tr -dc '0-9' || true)
