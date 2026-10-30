@@ -1,0 +1,369 @@
+# Runs on pushes to main and on manual triggers. Same jobs as
+# FrontFin/mesh-react-native-sdk's release workflow, with pnpm and Biome instead of
+# yarn and ESLint, and `v`-prefixed tags (v0.1.0) instead of bare versions:
+# detect a version bump in the SDK's package.json against the latest tag, validate
+# the changelog, run the CI checks, publish to npm through OIDC trusted publishing,
+# then create the GitHub release (which creates the tag) and announce it on Slack.
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PACKAGE_NAME: '@meshpayhq/link-react-native-sdk'
+  SDK_DIRECTORY: packages/link-react-native-sdk
+
+jobs:
+  check-version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.ref == 'refs/heads/main'
+    outputs:
+      new_version: ${{ steps.version_check.outputs.new_version }}
+      version: ${{ steps.version_check.outputs.version }}
+      previous_tag: ${{ steps.version_check.outputs.previous_tag }}
+
+    steps:
+      - name: Checkout 🎾
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Check if new version 🔍
+        id: version_check
+        run: |
+          SEMVER_RE='^[0-9]+\.[0-9]+\.[0-9]+$'
+          TAG_RE='^v[0-9]+\.[0-9]+\.[0-9]+$'
+
+          VERSION=$(node -p "require('./${SDK_DIRECTORY}/package.json').version")
+          # Tags are `v`-prefixed (v0.1.0); package.json holds the bare version.
+          LATEST_RAW_TAG=$(git tag -l 'v*' --sort=-v:refname | head -n 1)
+          LATEST_TAG="${LATEST_RAW_TAG#v}"
+
+          # Validate the version format and the latest git tag format.
+          if [[ ! "$VERSION" =~ $SEMVER_RE ]]; then
+            echo "::error::version in ${SDK_DIRECTORY}/package.json must be MAJOR.MINOR.PATCH; got: ${VERSION:-<empty>}"
+            exit 1
+          fi
+          if [[ -n "$LATEST_RAW_TAG" && ! "$LATEST_RAW_TAG" =~ $TAG_RE ]]; then
+            echo "::error::Latest git tag must be vMAJOR.MINOR.PATCH or unset; normalize or fix tag: $LATEST_RAW_TAG"
+            exit 1
+          fi
+
+          semver_gt() {
+            # Returns 0 (true) if $1 is strictly greater than $2.
+            IFS='.' read -r A_MAJOR A_MINOR A_PATCH <<< "$1"
+            IFS='.' read -r B_MAJOR B_MINOR B_PATCH <<< "$2"
+            if [[ "$A_MAJOR" -gt "$B_MAJOR" ]]; then return 0; fi
+            if [[ "$A_MAJOR" -eq "$B_MAJOR" && "$A_MINOR" -gt "$B_MINOR" ]]; then return 0; fi
+            if [[ "$A_MAJOR" -eq "$B_MAJOR" && "$A_MINOR" -eq "$B_MINOR" && "$A_PATCH" -gt "$B_PATCH" ]]; then return 0; fi
+            return 1
+          }
+
+          echo "Current version in package.json: $VERSION"
+          echo "Latest git tag: ${LATEST_RAW_TAG:-<none>}"
+
+          if [[ "$VERSION" == "$LATEST_TAG" ]]; then
+            echo "No new version detected — skipping release"
+            echo "new_version=false" >> "$GITHUB_OUTPUT"
+          elif [[ -n "$LATEST_TAG" ]] && ! semver_gt "$VERSION" "$LATEST_TAG"; then
+            echo "::error::version in package.json ($VERSION) is not greater than the latest tag ($LATEST_RAW_TAG) — accidental downgrade?"
+            exit 1
+          elif [[ -n "$(git tag -l "v$VERSION")" ]]; then
+            echo "::error::Tag v$VERSION already exists, means that it was released before — accidental reuse?"
+            exit 1
+          else
+            echo "New version detected: $VERSION (previous: ${LATEST_RAW_TAG:-<none>})"
+            echo "new_version=true" >> "$GITHUB_OUTPUT"
+            echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+            echo "previous_tag=$LATEST_RAW_TAG" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Validate changelog 📋
+        if: steps.version_check.outputs.new_version == 'true'
+        env:
+          VERSION: ${{ steps.version_check.outputs.version }}
+        run: |
+          if [ ! -f CHANGELOG.md ]; then
+            echo "::error::Missing CHANGELOG.md file."
+            exit 1
+          fi
+          if ! grep -Fxq "## ${VERSION}" CHANGELOG.md; then
+            echo "::error::No changelog entry found for version ${VERSION} in CHANGELOG.md"
+            exit 1
+          fi
+          echo "Changelog entry for ${VERSION} found ✓"
+
+  # CI and publish run in the same job so that the built dist/ output produced by CI
+  # is available directly for the publish step without an artifact upload/download round-trip.
+  ci-and-publish:
+    needs: check-version
+    if: needs.check-version.outputs.new_version == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      id-token: write # required for npm OIDC trusted publishing
+      contents: read
+    env:
+      VERSION: ${{ needs.check-version.outputs.version }}
+
+    steps:
+      - name: Checkout 🎾
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Node 📚
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+
+      # pnpm comes from Corepack, pinned by `packageManager` in package.json.
+      - name: Activate pinned pnpm 📌
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+        run: |
+          corepack enable
+          corepack prepare --activate
+          pnpm --version
+
+      # --ignore-scripts blocks dependency lifecycle scripts (SR-16); anything this
+      # repo needs runs as its own step below.
+      - name: Install node modules 📦
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # src/version.ts is generated and gitignored; the root postinstall that
+      # normally writes it does not run with --ignore-scripts.
+      - name: Generate SDK version file 🏷️
+        run: pnpm --filter ${{ env.PACKAGE_NAME }} run updateVersion
+
+      - name: Run type check 🩺
+        run: pnpm typecheck
+
+      - name: Run linter 🧹
+        run: pnpm check
+
+      - name: Run unit tests ⚛️
+        run: pnpm test:coverage
+
+      - name: Build package 📦
+        run: pnpm build
+
+      - name: Check build 🕵️‍♂️
+        run: pnpm --filter ${{ env.PACKAGE_NAME }} run check:build
+
+      # Makes a re-run safe when a previous run published but failed before the
+      # GitHub release: npm versions are immutable, so publishing again would fail.
+      - name: Check if version is already on npm 🔎
+        id: published
+        run: |
+          if npm view "${PACKAGE_NAME}@${VERSION}" version --registry https://registry.npmjs.org > /dev/null 2>&1; then
+            echo "${PACKAGE_NAME}@${VERSION} is already published — skipping npm publish"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # OIDC trusted publishing requires npm >= 11.5.1; pin for reproducible releases
+      - name: Pin npm for OIDC 📌
+        if: steps.published.outputs.exists != 'true'
+        run: npm install -g npm@11.5.1 --ignore-scripts
+
+      # No NODE_AUTH_TOKEN: publish authenticates via npm OIDC trusted publishing.
+      # No --provenance: npm attaches provenance automatically for trusted publishing
+      # from a public repository, and rejects the flag while this repo is internal.
+      - name: Publish to npm 🎉
+        if: steps.published.outputs.exists != 'true'
+        working-directory: ${{ env.SDK_DIRECTORY }}/dist
+        run: npm publish --access public --registry https://registry.npmjs.org
+
+  release:
+    needs: [check-version, ci-and-publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.check-version.outputs.version }}
+      PREV_TAG: ${{ needs.check-version.outputs.previous_tag }}
+
+    steps:
+      - name: Checkout 🎾
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # Creates the v-prefixed tag on the commit that was built and published,
+      # not on whatever main points at by the time this job runs.
+      - name: Create GitHub Release 🚀
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v${VERSION}"
+          CHANGELOG_SECTION=$(awk -v version="$VERSION" '$0 == "## " version {found=1; next} found && /^## /{exit} found{print}' CHANGELOG.md)
+
+          {
+            echo "## What's Changed"
+            echo
+            echo "${CHANGELOG_SECTION}"
+            if [[ -n "$PREV_TAG" ]]; then
+              echo
+              echo "**Full Changelog**: https://github.com/${{ github.repository }}/compare/${PREV_TAG}...${TAG}"
+            fi
+          } > "$RUNNER_TEMP/release_notes.md"
+
+          gh release create "$TAG" \
+            --title "$TAG" \
+            --notes-file "$RUNNER_TEMP/release_notes.md" \
+            --target "$GITHUB_SHA"
+
+  # Posts the release outcome (success or failure) to Slack via the shared
+  # FrontFin/cicd-templates post-message action (bot-token based), the same way
+  # FrontFin/link-v2 reports deploys. Runs whenever a release was attempted — a
+  # new version was detected, or the version/changelog check itself failed — and
+  # never on a plain push without a version bump. The audience-var check lives in
+  # the Slack-post step so the summary step still runs when the var is unset,
+  # surfacing the misconfiguration on the workflow-run page instead of dropping it.
+  notify:
+    name: Notify Slack
+    needs: [check-version, ci-and-publish, release]
+    if: ${{ always() && (needs.check-version.outputs.new_version == 'true' || needs.check-version.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # No checkout / no GITHUB_TOKEN use — it only posts to Slack via the bot
+    # token. Grant nothing.
+    permissions: {}
+    steps:
+      - name: Build the Slack message
+        id: message
+        # Composes the full message (success OR failure) so the post step below
+        # has no duplicated success/failure condition. Line 1 = status + version +
+        # links; line 2 (failure only) = the owning group's mention; last line = a
+        # Slack blockquote with the PR title + a clickable #NN, taken from the push
+        # event's head-commit subject (squash merges read "<title> (#NN)").
+        # head_commit is null on workflow_dispatch, so the blockquote is dropped there.
+        #
+        # continue-on-error: a hiccup here must never turn a green release red. If
+        # this script exits non-zero the output is empty, the post step's own input
+        # check fails, ITS continue-on-error catches it, and the summary reports
+        # "did NOT post".
+        #
+        # HEAD_COMMIT_MSG is passed via env and never interpolated into the
+        # script, so a crafted commit message can't inject shell.
+        if: ${{ always() && vars.RELEASE_SLACK_AUDIENCE != '' }}
+        continue-on-error: true
+        env:
+          HEAD_COMMIT_MSG: ${{ github.event.head_commit.message }}
+          VERSION: ${{ needs.check-version.outputs.version }}
+          CHECK_RESULT: ${{ needs.check-version.result }}
+          PUBLISH_RESULT: ${{ needs.ci-and-publish.result }}
+          RELEASE_RESULT: ${{ needs.release.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # Slack usergroup ID (S…) to ping when the release goes red. Optional —
+          # unset or malformed means no mention.
+          FAILURE_MENTION: ${{ vars.RELEASE_FAILURE_MENTION }}
+        run: |
+          # First line only = the commit subject.
+          NL=$'\n'
+          SUBJECT=${HEAD_COMMIT_MSG%%"$NL"*}
+          # Sanitize for Slack mrkdwn: escape & < > (& FIRST, else it double-
+          # escapes the entities below) and drop backticks (an odd count would
+          # open an unterminated code span that swallows the rest of the message).
+          TITLE=$SUBJECT
+          TITLE=${TITLE//&/&amp;}
+          TITLE=${TITLE//</&lt;}
+          TITLE=${TITLE//>/&gt;}
+          TITLE=${TITLE//\`/}
+          # Pull the trailing (#NN) squash-merge ref and turn it into a link. The
+          # link markup (< >) is ours, built AFTER sanitization so it isn't escaped.
+          PR_NUM=$(printf '%s' "$SUBJECT" | grep -oE '\(#[0-9]+\)$' | tr -dc '0-9' || true)
+          if [[ -n "$PR_NUM" ]]; then
+            TITLE=${TITLE% (#"$PR_NUM")}
+            PR_LINE="${TITLE} <${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/pull/${PR_NUM}|#${PR_NUM}>"
+          else
+            PR_LINE="$TITLE"
+          fi
+
+          # VERSION is empty when the version/changelog check itself failed.
+          NAME="Meshpay React Native SDK${VERSION:+ v${VERSION}}"
+          NPM_URL="https://www.npmjs.com/package/@meshpayhq/link-react-native-sdk/v/${VERSION}"
+          RELEASE_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/v${VERSION}"
+          FAILED=true
+          if [[ "$RELEASE_RESULT" == "success" ]]; then
+            FAILED=false
+            MSG=":white_check_mark: *${NAME} released* — <${NPM_URL}|npm> · <${RELEASE_URL}|GitHub release> · <${RUN_URL}|workflow run>"
+          elif [[ "$PUBLISH_RESULT" == "success" ]]; then
+            # npm versions are immutable: the package is out, only the tag and
+            # GitHub release are missing. Re-running the workflow skips the publish.
+            MSG=":warning: *${NAME} published to npm, but the GitHub release failed* — re-run the workflow to create the tag and release · <${NPM_URL}|npm> · <${RUN_URL}|workflow run>"
+          elif [[ "$CHECK_RESULT" != "success" ]]; then
+            MSG=":x: *${NAME} release ${CHECK_RESULT/failure/failed} at the version/changelog check* — <${RUN_URL}|workflow run>"
+          else
+            MSG=":x: *${NAME} release ${PUBLISH_RESULT/failure/failed} before publishing to npm* — <${RUN_URL}|workflow run>"
+          fi
+          # Line 2: ping the owning group on failure. Bots must use <!subteam^ID> —
+          # a plain @handle doesn't notify. The ID is validated so a bad var value
+          # can't inject other markup.
+          if [[ "$FAILED" == "true" && "$FAILURE_MENTION" =~ ^S[A-Z0-9]+$ ]]; then
+            MSG="${MSG}${NL}<!subteam^${FAILURE_MENTION}>"
+          fi
+          # Last line: Slack blockquote with the PR title whenever we have a subject.
+          if [[ -n "$PR_LINE" ]]; then
+            MSG="${MSG}${NL}> ${PR_LINE}"
+          fi
+          {
+            echo "message<<__MSG_EOF__"
+            printf '%s\n' "$MSG"
+            echo "__MSG_EOF__"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Post release result to Slack 📣
+        id: post
+        # Self-skips when the audience var is unset (records `skipped` as the
+        # outcome, which the summary step below flags). continue-on-error covers
+        # the outage / token-fail path so a Slack hiccup can't flip a release red.
+        if: ${{ always() && vars.RELEASE_SLACK_AUDIENCE != '' }}
+        continue-on-error: true
+        uses: FrontFin/cicd-templates/actions/slack/post-message@9726773f3f5b33936db89d2a81d22695b043df97
+        with:
+          token: ${{ secrets.GH_ACTIONS_SLACK_APP_TOKEN }}
+          audience: ${{ vars.RELEASE_SLACK_AUDIENCE }}
+          message: ${{ steps.message.outputs.message }}
+
+      - name: Record Slack post outcome in the release summary
+        # `steps.post.outcome` is `success` (posted), `failure` (Slack outage,
+        # expired token) or `skipped` (audience var unset), each mapped to its own
+        # summary line so a misconfig and an outage are distinguishable.
+        if: always()
+        env:
+          OUTCOME: ${{ steps.post.outcome }}
+        run: |
+          case "$OUTCOME" in
+            success)
+              echo "- Slack notify: :white_check_mark: posted" >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            skipped)
+              echo "::warning::Slack notify did NOT post — \`RELEASE_SLACK_AUDIENCE\` repo variable is unset."
+              echo "- Slack notify: :warning: did NOT post — \`RELEASE_SLACK_AUDIENCE\` repo variable is unset." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            *)
+              echo "::warning::Slack notify did NOT post (outcome=${OUTCOME}). Token or upstream Slack API likely at fault."
+              echo "- Slack notify: :warning: did NOT post (outcome=\`${OUTCOME}\`) — check \`GH_ACTIONS_SLACK_APP_TOKEN\` or Slack status." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+          esac

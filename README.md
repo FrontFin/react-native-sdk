@@ -46,7 +46,7 @@ today, the install fails by design: wait, or pick an older version.
 ## CI
 
 [`ci.yml`](.github/workflows/ci.yml) runs on pull requests to `main`: type check, lint,
-unit tests with coverage, SonarQube (when `SONAR_TOKEN` is set), build, build check, and
+unit tests with coverage, build, build check, and
 the unused-dependency, licence and circular-dependency checks.
 
 ## Releasing

@@ -1,6 +1,6 @@
 # Runs on pull requests to main and on manual triggers. Same jobs and step order as
 # FrontFin/mesh-react-native-sdk's CI, with pnpm and Biome instead of yarn and ESLint:
-# type check, lint, unit tests, SonarQube, build, build check, then the unused
+# type check, lint, unit tests, build, build check, then the unused
 # dependency, strict licence and circular dependency checks.
 name: CI
 
@@ -26,8 +26,6 @@ jobs:
     timeout-minutes: 10
     env:
       SDK_DIRECTORY: packages/link-react-native-sdk
-      # Exposed to `if:` below so SonarQube is skipped until the secret exists.
-      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
     steps:
       - name: Checkout 🛎️
@@ -68,10 +66,6 @@ jobs:
 
       - name: Run unit tests ⚛️
         run: pnpm test:coverage
-
-      - name: SonarQube Scan
-        if: env.SONAR_TOKEN != ''
-        uses: SonarSource/sonarqube-scan-action@40f5b61913e891f9d316696628698051136015be # v6.0.0
 
       - name: Build package 📦
         run: pnpm build
