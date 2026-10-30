@@ -260,10 +260,11 @@ jobs:
         id: message
         # Composes the full message (success OR failure) so the post step below
         # has no duplicated success/failure condition. Line 1 = status + version +
-        # links; line 2 (failure only) = the owning group's mention; last line = a
-        # Slack blockquote with the PR title + a clickable #NN, taken from the push
-        # event's head-commit subject (squash merges read "<title> (#NN)").
-        # head_commit is null on workflow_dispatch, so the blockquote is dropped there.
+        # links; line 2 = @customersuccess @sdk-guild on success, the owning group
+        # on failure; last line = a Slack blockquote with the PR title + a clickable
+        # #NN, taken from the push event's head-commit subject (squash merges read
+        # "<title> (#NN)"). head_commit is null on workflow_dispatch, so the
+        # blockquote is dropped there.
         #
         # continue-on-error: a hiccup here must never turn a green release red. If
         # this script exits non-zero the output is empty, the post step's own input
@@ -284,6 +285,10 @@ jobs:
           # Slack usergroup ID (S…) to ping when the release goes red. Optional —
           # unset or malformed means no mention.
           FAILURE_MENTION: ${{ vars.RELEASE_FAILURE_MENTION }}
+          # Space-separated Slack usergroup IDs pinged on a successful release:
+          # @customersuccess (the group FrontFin/mesh-ios-sdk's release
+          # announcement mentions) and @sdk-guild.
+          SUCCESS_MENTION: S091246FEDR S0653HE2N4T
         run: |
           # First line only = the commit subject.
           NL=$'\n'
@@ -321,11 +326,22 @@ jobs:
           else
             MSG=":x: *${NAME} release ${PUBLISH_RESULT/failure/failed} before publishing to npm* — <${RUN_URL}|workflow run>"
           fi
-          # Line 2: ping the owning group on failure. Bots must use <!subteam^ID> —
-          # a plain @handle doesn't notify. The ID is validated so a bad var value
-          # can't inject other markup.
-          if [[ "$FAILED" == "true" && "$FAILURE_MENTION" =~ ^S[A-Z0-9]+$ ]]; then
-            MSG="${MSG}${NL}<!subteam^${FAILURE_MENTION}>"
+          # Line 2: ping @customersuccess and @sdk-guild on success and the owning
+          # group on failure. Bots must use <!subteam^ID> — a plain @handle doesn't
+          # notify. Each ID is validated so a bad var value can't inject other markup.
+          if [[ "$FAILED" == "true" ]]; then
+            IDS=$FAILURE_MENTION
+          else
+            IDS=$SUCCESS_MENTION
+          fi
+          MENTIONS=""
+          for ID in $IDS; do
+            if [[ "$ID" =~ ^S[A-Z0-9]+$ ]]; then
+              MENTIONS="${MENTIONS:+${MENTIONS} }<!subteam^${ID}>"
+            fi
+          done
+          if [[ -n "$MENTIONS" ]]; then
+            MSG="${MSG}${NL}${MENTIONS}"
           fi
           # Last line: Slack blockquote with the PR title whenever we have a subject.
           if [[ -n "$PR_LINE" ]]; then
