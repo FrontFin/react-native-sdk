@@ -56,7 +56,7 @@ session; set `visible` back to `false` in both.
 | --- | --- | --- |
 | `visible` | `boolean` | Opens Link when it becomes `true`; setting it to `false` closes the session. |
 | `token` | `string` | Session token from `POST /v2/sessions`. Required. |
-| `clientId` | `string` | Your client ID. Required; a blank value throws. |
+| `clientId` | `string` | Your client ID. Required; when blank, Link does not open and `onError` gets `load-error`. |
 | `options` | `LinkOptions` | See below. |
 | `onExit` | `(summary: LinkExitSummary) => void` | The session ended. `summary.status` is `'success'` or `'canceled'`. |
 | `onError` | `(error: LinkError) => void` | Link could not be shown or could not continue. |
@@ -68,7 +68,6 @@ session; set `visible` back to `false` in both.
 | `environment` | `'prod' \| 'sbx' \| 'dev'` | `'prod'` | Which Link deployment to open. |
 | `language` | `string` | — | UI language, e.g. `'en'`. |
 | `theme` | `'light' \| 'dark' \| 'system'` | — | `system` follows the device appearance. |
-| `flow` | `LinkFlowConfig` | Link's configured start screen | Which screen Link opens on. |
 | `integrationId` | `string` | — | Pre-select a wallet or exchange. |
 | `displayFiatCurrency` | `string` | — | ISO 4217 code, e.g. `'DKK'`. A hint; Link validates it. |
 | `linkUrl` | `string` | — | **Testing only.** Load Link from a LocalCan tunnel (`https://*.localcan.dev`). Any other value is ignored. |

@@ -1,4 +1,3 @@
-export type { LinkFlowConfig, LoginEntry } from './flow-config'
 export { LinkModal } from './LinkModal'
 export type {
   LinkEnvironment,
