@@ -57,7 +57,7 @@ export type LinkModalProps = {
   visible: boolean
   /** Session token from `POST /v2/sessions`, minted by your backend. */
   token: string
-  /** Your Mesh client ID; required, throws during render when blank. */
+  /** Your Mesh client ID; required. When blank, Link does not open and `onError` gets `load-error`. */
   clientId: string
   /** Optional Link settings: environment, language, theme and more. */
   options?: LinkOptions

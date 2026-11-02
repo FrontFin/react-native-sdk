@@ -56,7 +56,7 @@ session; set `visible` back to `false` in both.
 | --- | --- | --- |
 | `visible` | `boolean` | Opens Link when it becomes `true`; setting it to `false` closes the session. |
 | `token` | `string` | Session token from `POST /v2/sessions`. Required. |
-| `clientId` | `string` | Your client ID. Required; a blank value throws. |
+| `clientId` | `string` | Your client ID. Required; when blank, Link does not open and `onError` gets `load-error`. |
 | `options` | `LinkOptions` | See below. |
 | `onExit` | `(summary: LinkExitSummary) => void` | The session ended. `summary.status` is `'success'` or `'canceled'`. |
 | `onError` | `(error: LinkError) => void` | Link could not be shown or could not continue. |
