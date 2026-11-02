@@ -9,7 +9,7 @@ type Vector = {
   expectedError?: boolean
 }
 
-describe('buildLinkUrl – shared vectors (U1–U13)', () => {
+describe('buildLinkUrl – shared vectors (U1–U12)', () => {
   it.each((vectors.vectors as Vector[]).map(vector => [vector.id, vector]))('%s', (_id, vector) => {
     const { token, clientId, options, colorScheme } = vector.input
     const build = () => buildLinkUrl(token, clientId, options, colorScheme)
@@ -29,6 +29,13 @@ describe('buildLinkUrl', () => {
     expect(
       buildLinkUrl('t', 'c', { linkUrl: 'https://abc123.localcan.dev:8443/app' }, null).origin
     ).toBe('https://abc123.localcan.dev:8443')
+  })
+
+  it('does not forward a `flow` option from untyped callers', () => {
+    const options = { flow: { flow: 'fiatOnRamp' } } as unknown as LinkOptions
+    expect(buildLinkUrl('t', 'c', options, null).href).toBe(
+      'https://link.meshpay.com/?token=t&clientId=c'
+    )
   })
 
   it('rejects a blank token', () => {

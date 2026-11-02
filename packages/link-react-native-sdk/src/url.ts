@@ -12,9 +12,9 @@ export type BuiltLinkUrl = {
 export type DeviceColorScheme = 'light' | 'dark' | null | undefined
 
 /**
- * Build the Link UI URL exactly like `buildLinkUrl` in `@meshpayhq/link-web-sdk`:
- * parameters in the order `token`, `clientId`, `lng`, `th`, `flow`,
- * `integrationId`, `fiatCur`, each only when set, form-encoded.
+ * Build the Link UI URL per the shared Link URL contract: parameters in the
+ * order `token`, `clientId`, `lng`, `th`, `integrationId`, `fiatCur`, each only
+ * when set, form-encoded.
  *
  * Throws when `token` or `clientId` is blank, so a misconfigured integration
  * fails at call time instead of opening a broken Link.
@@ -38,7 +38,6 @@ export function buildLinkUrl(
     environment = 'prod',
     language,
     theme,
-    flow,
     integrationId,
     displayFiatCurrency,
     linkUrl
@@ -60,9 +59,6 @@ export function buildLinkUrl(
   }
   if (theme) {
     params.push(['th', resolveTheme(theme, colorScheme)])
-  }
-  if (flow) {
-    params.push(['flow', JSON.stringify(flow)])
   }
   if (integrationId) {
     params.push(['integrationId', integrationId])

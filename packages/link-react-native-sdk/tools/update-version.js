@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 // for normal local installs, and by an explicit CI step — CI installs with
 // --ignore-scripts, so no lifecycle script runs there.
 // Resolved from this file's own location, not the working directory: invoking
-// it as `node packages/link-web-sdk/tools/update-version.js` from the repo root
+// it as `node packages/link-react-native-sdk/tools/update-version.js` from the repo root
 // would otherwise read the ROOT package.json and create a top-level src/.
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const manifestPath = path.join(packageRoot, 'package.json');

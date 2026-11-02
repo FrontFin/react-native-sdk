@@ -1,5 +1,3 @@
-import type { LinkFlowConfig } from './flow-config'
-
 /** Which hosted Link deployment to open. */
 export type LinkEnvironment = 'dev' | 'prod' | 'sbx'
 
@@ -46,8 +44,6 @@ export type LinkOptions = {
   language?: string
   /** `system` is resolved from the device appearance when Link opens. */
   theme?: LinkTheme
-  /** Which screen Link opens on. Passed to Link as JSON, never validated here. */
-  flow?: LinkFlowConfig
   /** Pre-select a wallet integration so Link opens straight to its connect step. */
   integrationId?: string
   /** ISO 4217 code (e.g. `'DKK'`) for the currency Link shows and quotes amounts in. */
@@ -63,7 +59,7 @@ export type LinkModalProps = {
   token: string
   /** Your Mesh client ID; required, throws during render when blank. */
   clientId: string
-  /** Optional Link settings: environment, language, theme, flow and more. */
+  /** Optional Link settings: environment, language, theme and more. */
   options?: LinkOptions
   /** Called once when the session ends normally. */
   onExit?: (summary: LinkExitSummary) => void
