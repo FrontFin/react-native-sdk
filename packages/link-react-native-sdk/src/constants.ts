@@ -26,7 +26,13 @@ export const CLOSE_GRACE_MS = 1000
  * How long the native close button stays hidden after a session opens. If Link
  * reports `loaded` sooner, it never appears (Link draws its own close).
  */
-export const CLOSE_BUTTON_DELAY_MS = 3000
+export const CLOSE_BUTTON_DELAY_MS = 2000
+
+/**
+ * How long the loader stays hidden after a session opens, so a fast load never
+ * flashes it. If Link reports `loaded` sooner, it never appears.
+ */
+export const LOADER_DELAY_MS = 1000
 
 /** Background shown behind the WebView while Link loads, per resolved theme. */
 export const BACKGROUND_COLORS = {
