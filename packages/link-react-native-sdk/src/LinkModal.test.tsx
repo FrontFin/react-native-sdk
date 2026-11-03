@@ -145,7 +145,7 @@ describe('LinkModal – bridge', () => {
     act(() => jest.advanceTimersByTime(LOADER_DELAY_MS - 1))
     expect(screen.queryByTestId('meshpay-link-loader')).toBeNull()
     act(() => jest.advanceTimersByTime(1))
-    expect(screen.getByTestId('meshpay-link-loader')).toBeTruthy()
+    expect(screen.getByRole('progressbar', { name: 'Loading', busy: true })).toBeTruthy()
     act(() => jest.advanceTimersByTime(CLOSE_BUTTON_DELAY_MS - LOADER_DELAY_MS - 1))
     expect(screen.queryByTestId('meshpay-link-close')).toBeNull()
     act(() => jest.advanceTimersByTime(1))

@@ -26,7 +26,15 @@ export function Loader({ color }: LoaderProps) {
   const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] })
 
   return (
-    <View testID="meshpay-link-loader" pointerEvents="none" style={styles.container}>
+    <View
+      testID="meshpay-link-loader"
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel="Loading"
+      accessibilityState={{ busy: true }}
+      pointerEvents="none"
+      style={styles.container}
+    >
       <View style={[styles.ring, styles.track, { borderColor: color }]} />
       <Animated.View style={[styles.ring, { borderTopColor: color, transform: [{ rotate }] }]} />
     </View>
