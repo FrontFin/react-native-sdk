@@ -268,7 +268,7 @@ jobs:
         #
         # HEAD_COMMIT_MSG is passed via env and never interpolated into the
         # script, so a crafted commit message can't inject shell.
-        if: ${{ always() && vars['RELEASE_SLACK_AUDIENCE'] != '' }}
+        if: ${{ always() && vars.RELEASE_SLACK_AUDIENCE != '' }}
         continue-on-error: true
         env:
           HEAD_COMMIT_MSG: ${{ github.event.head_commit.message }}
