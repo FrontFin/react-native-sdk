@@ -88,9 +88,6 @@ jobs:
           elif [[ -n "$LATEST_TAG" ]] && ! semver_gt "$VERSION" "$LATEST_TAG"; then
             echo "::error::version in package.json ($VERSION) is not greater than the latest tag ($LATEST_RAW_TAG) — accidental downgrade?"
             exit 1
-          elif [[ -n "$(git tag -l "v$VERSION")" ]]; then
-            echo "::error::Tag v$VERSION already exists, means that it was released before — accidental reuse?"
-            exit 1
           else
             echo "New version detected: $VERSION (previous: ${LATEST_RAW_TAG:-<none>})"
             echo "new_version=true" >> "$GITHUB_OUTPUT"
