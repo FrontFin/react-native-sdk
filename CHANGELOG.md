@@ -7,7 +7,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## 0.1.3
 
 ### Fixed
-- iOS: the native close button sat under the status bar and was hard to see while Link loads. It now sits below the status bar, in the same spot as Link's own close, and the themed background shows behind it.
+- iOS: the native close button no longer hides under the status bar while Link loads.
 
 ## 0.1.2
 
