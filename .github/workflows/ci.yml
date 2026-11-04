@@ -83,17 +83,6 @@ jobs:
       - name: Check build 🕵️‍♂️
         run: pnpm --filter @meshpayhq/link-react-native-sdk run check:build
 
-      # The publish job ships exactly this verified build, so it never has to
-      # install dependencies or run build code while holding id-token: write.
-      - name: Upload build 📤
-        if: inputs.upload-dist
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: dist
-          path: ${{ env.SDK_DIRECTORY }}/dist
-          if-no-files-found: error
-          retention-days: 7
-
       # The three audits below run through `npm exec`, exactly as in the legacy CI:
       # tldrlegal's pinned `legally` dependency breaks when pnpm dlx resolves it.
       - name: Check for unused dependencies 🔍
@@ -112,6 +101,20 @@ jobs:
       - name: Check for circular dependencies ♻️
         working-directory: ${{ env.SDK_DIRECTORY }}
         run: npm exec --ignore-scripts -q --yes -- madge@8.0.0 --circular --no-spinner --extensions ts,tsx src/
+
+      # The publish job ships exactly this verified build, so it never has to
+      # install dependencies or run build code while holding id-token: write.
+      # Last, so a build is only uploaded once every check has passed; overwrite
+      # lets "Re-run failed jobs" replace a `dist` left by an earlier attempt.
+      - name: Upload build 📤
+        if: inputs.upload-dist
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: ${{ env.SDK_DIRECTORY }}/dist
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
 
   # The peer ranges promise React 18.3 / React Native 0.76, but the workspace
   # develops on the latest. This job runs the same type check and unit tests
