@@ -205,10 +205,10 @@ jobs:
       PREV_TAG: ${{ needs.check-version.outputs.previous_tag }}
 
     steps:
+      # Shallow is enough: this job only reads CHANGELOG.md, and gh needs just the
+      # .git remote. --target and the compare URL resolve on GitHub's side.
       - name: Checkout 🎾
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
 
       # Creates the v-prefixed tag on the commit that was built and published,
       # not on whatever main points at by the time this job runs.
