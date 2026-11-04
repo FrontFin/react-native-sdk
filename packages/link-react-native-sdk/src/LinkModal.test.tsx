@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { createRef } from 'react'
-import { Linking } from 'react-native'
+import { Linking, Platform } from 'react-native'
 import {
   BACKGROUND_COLORS,
   CLOSE_BUTTON_DELAY_MS,
@@ -120,9 +120,18 @@ describe('LinkModal – opening', () => {
   })
 
   it('uses the dark background for the dark theme', () => {
+    jest.replaceProperty(Platform, 'OS', 'android')
     setup({ options: { theme: 'dark' } })
     expect(webView().props.style).toEqual(
       expect.arrayContaining([{ backgroundColor: BACKGROUND_COLORS.dark }])
+    )
+  })
+
+  it('keeps the WebView clear on iOS so the themed background shows while Link loads', () => {
+    jest.replaceProperty(Platform, 'OS', 'ios')
+    setup({ options: { theme: 'dark' } })
+    expect(webView().props.style).toEqual(
+      expect.arrayContaining([{ backgroundColor: 'transparent' }])
     )
   })
 })
