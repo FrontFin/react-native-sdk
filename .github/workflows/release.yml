@@ -47,8 +47,11 @@ jobs:
       - name: Check if new version 🔍
         id: version_check
         run: |
-          SEMVER_RE='^[0-9]+\.[0-9]+\.[0-9]+$'
-          TAG_RE='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          # No leading zeros, as semver requires: semver_gt compares with bash
+          # arithmetic, which reads 08 or 09 as invalid octal.
+          NUM='(0|[1-9][0-9]*)'
+          SEMVER_RE="^${NUM}\.${NUM}\.${NUM}$"
+          TAG_RE="^v${NUM}\.${NUM}\.${NUM}$"
 
           VERSION=$(node -p "require('./${SDK_DIRECTORY}/package.json').version")
           # Tags are `v`-prefixed (v0.1.0); package.json holds the bare version.
@@ -57,11 +60,11 @@ jobs:
 
           # Validate the version format and the latest git tag format.
           if [[ ! "$VERSION" =~ $SEMVER_RE ]]; then
-            echo "::error::version in ${SDK_DIRECTORY}/package.json must be MAJOR.MINOR.PATCH; got: ${VERSION:-<empty>}"
+            echo "::error::version in ${SDK_DIRECTORY}/package.json must be MAJOR.MINOR.PATCH without leading zeros; got: ${VERSION:-<empty>}"
             exit 1
           fi
           if [[ -n "$LATEST_RAW_TAG" && ! "$LATEST_RAW_TAG" =~ $TAG_RE ]]; then
-            echo "::error::Latest git tag must be vMAJOR.MINOR.PATCH or unset; normalize or fix tag: $LATEST_RAW_TAG"
+            echo "::error::Latest git tag must be vMAJOR.MINOR.PATCH without leading zeros, or unset; normalize or fix tag: $LATEST_RAW_TAG"
             exit 1
           fi
 
