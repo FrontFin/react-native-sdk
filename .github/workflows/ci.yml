@@ -2,16 +2,26 @@
 # FrontFin/mesh-react-native-sdk's CI, with pnpm and Biome instead of yarn and ESLint:
 # type check, lint, unit tests, build, build check, then the unused
 # dependency, strict licence and circular dependency checks.
+# release.yml also calls it (workflow_call) to gate a publish on the same checks.
 name: CI
 
 on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      upload-dist:
+        description: Upload the built dist/ as the `dist` artifact for a later publish job.
+        type: boolean
+        default: false
 
+# When called from release.yml, github.workflow is the caller's name, so this
+# group never collides with a PR run. Only PR runs cancel superseded ones: a
+# release that is already checking must not be cancelled by the next push.
 concurrency:
   group: ${{ github.ref }}-${{ github.workflow }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -72,6 +82,17 @@ jobs:
 
       - name: Check build 🕵️‍♂️
         run: pnpm --filter @meshpayhq/link-react-native-sdk run check:build
+
+      # The publish job ships exactly this verified build, so it never has to
+      # install dependencies or run build code while holding id-token: write.
+      - name: Upload build 📤
+        if: inputs.upload-dist
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: ${{ env.SDK_DIRECTORY }}/dist
+          if-no-files-found: error
+          retention-days: 7
 
       # The three audits below run through `npm exec`, exactly as in the legacy CI:
       # tldrlegal's pinned `legally` dependency breaks when pnpm dlx resolves it.
