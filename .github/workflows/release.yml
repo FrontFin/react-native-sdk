@@ -55,16 +55,14 @@ jobs:
 
           VERSION=$(node -p "require('./${SDK_DIRECTORY}/package.json').version")
           # Tags are `v`-prefixed (v0.1.0); package.json holds the bare version.
-          LATEST_RAW_TAG=$(git tag -l 'v*' --sort=-v:refname | head -n 1)
+          # Only release tags count: filtering by TAG_RE before taking the max keeps
+          # a prerelease (v0.2.0-rc.1) or unrelated `v*` tag from blocking releases.
+          # `|| true`: grep exits 1 when there are no release tags yet.
+          LATEST_RAW_TAG=$(git tag -l 'v*' --sort=-v:refname | grep -E "$TAG_RE" | head -n 1 || true)
           LATEST_TAG="${LATEST_RAW_TAG#v}"
 
-          # Validate the version format and the latest git tag format.
           if [[ ! "$VERSION" =~ $SEMVER_RE ]]; then
             echo "::error::version in ${SDK_DIRECTORY}/package.json must be MAJOR.MINOR.PATCH without leading zeros; got: ${VERSION:-<empty>}"
-            exit 1
-          fi
-          if [[ -n "$LATEST_RAW_TAG" && ! "$LATEST_RAW_TAG" =~ $TAG_RE ]]; then
-            echo "::error::Latest git tag must be vMAJOR.MINOR.PATCH without leading zeros, or unset; normalize or fix tag: $LATEST_RAW_TAG"
             exit 1
           fi
 
