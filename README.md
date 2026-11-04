@@ -52,7 +52,7 @@ calls the same workflow before publishing, so a release is gated by every PR che
 
 ## Releasing
 
-Not set up yet. The release workflow will follow the other Mesh mobile SDKs: run the
+The release workflow follows the other Mesh mobile SDKs: run the
 `bump-version` Claude Code skill ([`.claude/commands/bump-version.md`](.claude/commands/bump-version.md)),
 merge the PR, and `release.yml` publishes from `main`.
 
