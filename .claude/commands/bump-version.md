@@ -40,7 +40,6 @@ git diff <latest-tag>..HEAD --stat
 git diff <latest-tag>..HEAD -- \
   'packages/link-react-native-sdk/src/index.ts' \
   'packages/link-react-native-sdk/src/types.ts' \
-  'packages/link-react-native-sdk/src/flow-config.ts' \
   'packages/link-react-native-sdk/src/LinkModal.tsx' \
   'packages/link-react-native-sdk/package.json'
 ```
@@ -58,9 +57,9 @@ git log <latest-tag>..HEAD --oneline
 Analyse the diff against these rules (apply the highest matching level):
 
 #### MAJOR — any of:
-- An exported type in `src/types.ts` or `src/flow-config.ts` is **deleted or renamed**
+- An exported type in `src/types.ts` is **deleted or renamed**
   (`LinkOptions`, `LinkModalProps`, `LinkModalHandle`, `LinkExitSummary`, `LinkExitStatus`,
-  `LinkError`, `LinkErrorCode`, `LinkFlowConfig`, …)
+  `LinkError`, `LinkErrorCode`, …)
 - A **required prop** is added to `LinkModalProps`, or an existing prop or option is removed
 - A value is removed from `LinkErrorCode`, `LinkExitStatus`, `LinkEnvironment` or `LinkTheme`
 - `LinkModal` behaviour changes in a breaking way (callback signature, close semantics)
@@ -69,7 +68,6 @@ Analyse the diff against these rules (apply the highest matching level):
 #### MINOR — any of (and no MAJOR):
 - A new **optional** prop or option is added
 - A new exported type, or a new value in a public union
-- A new `LinkFlowConfig` variant
 
 #### PATCH — everything else:
 - Bug fixes, internal refactors, test additions or changes

@@ -30,9 +30,11 @@ import {
   BACKGROUND_COLORS,
   CLOSE_BUTTON_DELAY_MS,
   CLOSE_GRACE_MS,
-  LINK_LOAD_TIMEOUT_MS
+  LINK_LOAD_TIMEOUT_MS,
+  LOADER_DELAY_MS
 } from './constants'
 import { openExternally } from './external'
+import { Loader } from './Loader'
 import { decideNavigation, decideNewWindow } from './navigation'
 import { getOrigin } from './origin'
 import type { LinkError, LinkExitStatus, LinkModalHandle, LinkModalProps } from './types'
@@ -84,6 +86,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
 
     const [session, setSession] = useState<Session | null>(null)
     const [showCloseButton, setShowCloseButton] = useState(false)
+    const [showLoader, setShowLoader] = useState(false)
 
     const webViewRef = useRef<WebViewHandle>(null)
     const propsRef = useRef(props)
@@ -108,6 +111,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
     const loadTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
     const graceTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
     const closeButtonTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+    const loaderTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
     const trimmedToken = typeof token === 'string' ? token.trim() : ''
     const trimmedClientId = typeof clientId === 'string' ? clientId.trim() : ''
@@ -116,9 +120,11 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       clearTimeout(loadTimerRef.current)
       clearTimeout(graceTimerRef.current)
       clearTimeout(closeButtonTimerRef.current)
+      clearTimeout(loaderTimerRef.current)
       loadTimerRef.current = undefined
       graceTimerRef.current = undefined
       closeButtonTimerRef.current = undefined
+      loaderTimerRef.current = undefined
     }, [])
 
     const finish = useCallback(
@@ -197,11 +203,13 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       navigationFailedRef.current = false
       sessionRef.current = next
       setShowCloseButton(false)
+      setShowLoader(false)
       setSession(next)
       closeButtonTimerRef.current = setTimeout(
         () => setShowCloseButton(true),
         CLOSE_BUTTON_DELAY_MS
       )
+      loaderTimerRef.current = setTimeout(() => setShowLoader(true), LOADER_DELAY_MS)
       loadTimerRef.current = setTimeout(
         () =>
           finish({
@@ -258,9 +266,11 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
         } else if (message?.type === 'loaded') {
           clearTimeout(loadTimerRef.current)
           clearTimeout(closeButtonTimerRef.current)
+          clearTimeout(loaderTimerRef.current)
           loadedRef.current = true
           navigationFailedRef.current = false
           setShowCloseButton(false)
+          setShowLoader(false)
           webViewRef.current?.injectJavaScript(buildSdkSpecsScript(sdkVersion))
         }
       },
@@ -377,6 +387,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
               onContentProcessDidTerminate={onProcessGone}
               onRenderProcessGone={onProcessGone}
             />
+            {showLoader ? <Loader color={foregroundColor} /> : null}
             {showCloseButton ? (
               <CloseButton color={foregroundColor} onPress={requestClose} />
             ) : null}

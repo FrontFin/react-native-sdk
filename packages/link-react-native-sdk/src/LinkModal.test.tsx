@@ -5,7 +5,8 @@ import {
   BACKGROUND_COLORS,
   CLOSE_BUTTON_DELAY_MS,
   CLOSE_GRACE_MS,
-  LINK_LOAD_TIMEOUT_MS
+  LINK_LOAD_TIMEOUT_MS,
+  LOADER_DELAY_MS
 } from './constants'
 import { LinkModal } from './LinkModal'
 import type { LinkModalHandle, LinkModalProps } from './types'
@@ -136,14 +137,28 @@ describe('LinkModal – bridge', () => {
     )
     act(() => jest.advanceTimersByTime(CLOSE_BUTTON_DELAY_MS))
     expect(screen.queryByTestId('meshpay-link-close')).toBeNull()
+    expect(screen.queryByTestId('meshpay-link-loader')).toBeNull()
   })
 
-  it('shows the native close after a delay while Link has not loaded', () => {
+  it('shows the loader, then the native close, after delays while Link has not loaded', () => {
     setup()
-    act(() => jest.advanceTimersByTime(CLOSE_BUTTON_DELAY_MS - 1))
+    act(() => jest.advanceTimersByTime(LOADER_DELAY_MS - 1))
+    expect(screen.queryByTestId('meshpay-link-loader')).toBeNull()
+    act(() => jest.advanceTimersByTime(1))
+    expect(screen.getByRole('progressbar', { name: 'Loading', busy: true })).toBeTruthy()
+    act(() => jest.advanceTimersByTime(CLOSE_BUTTON_DELAY_MS - LOADER_DELAY_MS - 1))
     expect(screen.queryByTestId('meshpay-link-close')).toBeNull()
     act(() => jest.advanceTimersByTime(1))
     expect(screen.getByTestId('meshpay-link-close')).toBeTruthy()
+    expect(screen.getByTestId('meshpay-link-loader')).toBeTruthy()
+  })
+
+  it('hides the native close and loader once Link loads late', () => {
+    setup()
+    act(() => jest.advanceTimersByTime(CLOSE_BUTTON_DELAY_MS))
+    postFromLink({ type: 'loaded' })
+    expect(screen.queryByTestId('meshpay-link-close')).toBeNull()
+    expect(screen.queryByTestId('meshpay-link-loader')).toBeNull()
   })
 
   it.each([

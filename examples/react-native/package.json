@@ -10,7 +10,6 @@
   },
   "dependencies": {
     "@meshpayhq/link-react-native-sdk": "workspace:*",
-    "@react-native-clipboard/clipboard": "^1.16.3",
     "react": "19.2.3",
     "react-native": "0.87.1",
     "react-native-safe-area-context": "^5.5.2",
