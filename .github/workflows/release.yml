@@ -39,10 +39,13 @@ jobs:
       previous_tag: ${{ steps.version_check.outputs.previous_tag }}
 
     steps:
+      # Only tag names and HEAD's files are needed, not history: a shallow clone
+      # with tags gives `git tag -l` the same answer as a full one.
       - name: Checkout 🎾
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 1
+          fetch-tags: true
 
       - name: Check if new version 🔍
         id: version_check
