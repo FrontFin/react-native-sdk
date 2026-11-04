@@ -56,6 +56,14 @@ Not set up yet. The release workflow will follow the other Mesh mobile SDKs: run
 `bump-version` Claude Code skill ([`.claude/commands/bump-version.md`](.claude/commands/bump-version.md)),
 merge the PR, and `release.yml` publishes from `main`.
 
+`release.yml` reports each release to Slack, configured with repository variables:
+
+| Variable | Value |
+| --- | --- |
+| `RELEASE_SLACK_AUDIENCE` | Slack audience for the post. Unset means no post, flagged in the run summary. |
+| `RELEASE_SUCCESS_MENTION` | Space-separated Slack usergroup IDs (`S…`) pinged on a successful release. |
+| `RELEASE_FAILURE_MENTION` | Space-separated Slack usergroup IDs (`S…`) pinged on a failed release. |
+
 ## License
 
 [MIT](LICENSE)

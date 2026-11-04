@@ -245,8 +245,8 @@ jobs:
         id: message
         # Composes the full message (success OR failure) so the post step below
         # has no duplicated success/failure condition. Line 1 = status + version +
-        # links; line 2 = @customersuccess @sdk-guild on success, the owning group
-        # on failure; last line = a Slack blockquote with the PR title + a clickable
+        # links; line 2 = the RELEASE_SUCCESS_MENTION or RELEASE_FAILURE_MENTION
+        # groups; last line = a Slack blockquote with the PR title + a clickable
         # #NN, taken from the push event's head-commit subject (squash merges read
         # "<title> (#NN)"). head_commit is null on workflow_dispatch, so the
         # blockquote is dropped there.
@@ -268,13 +268,11 @@ jobs:
           PUBLISH_RESULT: ${{ needs.publish.result }}
           RELEASE_RESULT: ${{ needs.release.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          # Slack usergroup ID (S…) to ping when the release goes red. Optional —
-          # unset or malformed means no mention.
+          # Space-separated Slack usergroup IDs (S…) to ping when the release goes
+          # red, and when it succeeds. Repo vars, so the audience changes without a
+          # PR. Optional — unset means no mention; malformed IDs are skipped.
           FAILURE_MENTION: ${{ vars.RELEASE_FAILURE_MENTION }}
-          # Space-separated Slack usergroup IDs pinged on a successful release:
-          # @customersuccess (the group FrontFin/mesh-ios-sdk's release
-          # announcement mentions) and @sdk-guild.
-          SUCCESS_MENTION: S091246FEDR S0653HE2N4T
+          SUCCESS_MENTION: ${{ vars.RELEASE_SUCCESS_MENTION }}
         run: |
           # First line only = the commit subject.
           NL=$'\n'
@@ -314,8 +312,7 @@ jobs:
           else
             MSG=":x: *${NAME} release ${PUBLISH_RESULT/failure/failed} at the npm publish* — <${RUN_URL}|workflow run>"
           fi
-          # Line 2: ping @customersuccess and @sdk-guild on success and the owning
-          # group on failure. Bots must use <!subteam^ID> — a plain @handle doesn't
+          # Line 2: ping the success or failure groups. Bots must use <!subteam^ID> — a plain @handle doesn't
           # notify. Each ID is validated so a bad var value can't inject other markup.
           if [[ "$FAILED" == "true" ]]; then
             IDS=$FAILURE_MENTION
