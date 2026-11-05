@@ -16,7 +16,7 @@ module.exports = {
     '!src/index.ts',
     '!src/version.ts',
   ],
-  coverageReporters: ['text', 'text-summary', 'lcov'],
+  coverageReporters: ['text', 'text-summary'],
   // Baseline floor from the solution design (§2.9); ratchet up over time.
   coverageThreshold: {
     global: { lines: 90, functions: 90, statements: 90, branches: 80 },
