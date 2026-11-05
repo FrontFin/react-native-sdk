@@ -1,17 +1,27 @@
 # Runs on pull requests to main and on manual triggers. Same jobs and step order as
 # FrontFin/mesh-react-native-sdk's CI, with pnpm and Biome instead of yarn and ESLint:
-# type check, lint, unit tests, SonarQube, build, build check, then the unused
+# type check, lint, unit tests, build, build check, then the unused
 # dependency, strict licence and circular dependency checks.
+# release.yml also calls it (workflow_call) to gate a publish on the same checks.
 name: CI
 
 on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      upload-dist:
+        description: Upload the built dist/ as the `dist` artifact for a later publish job.
+        type: boolean
+        default: false
 
+# When called from release.yml, github.workflow is the caller's name, so this
+# group never collides with a PR run. Only PR runs cancel superseded ones: a
+# release that is already checking must not be cancelled by the next push.
 concurrency:
   group: ${{ github.ref }}-${{ github.workflow }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -26,14 +36,10 @@ jobs:
     timeout-minutes: 10
     env:
       SDK_DIRECTORY: packages/link-react-native-sdk
-      # Exposed to `if:` below so SonarQube is skipped until the secret exists.
-      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
     steps:
       - name: Checkout 🛎️
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
 
       - name: Node 📚
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -69,10 +75,6 @@ jobs:
       - name: Run unit tests ⚛️
         run: pnpm test:coverage
 
-      - name: SonarQube Scan
-        if: env.SONAR_TOKEN != ''
-        uses: SonarSource/sonarqube-scan-action@40f5b61913e891f9d316696628698051136015be # v6.0.0
-
       - name: Build package 📦
         run: pnpm build
 
@@ -97,6 +99,20 @@ jobs:
       - name: Check for circular dependencies ♻️
         working-directory: ${{ env.SDK_DIRECTORY }}
         run: npm exec --ignore-scripts -q --yes -- madge@8.0.0 --circular --no-spinner --extensions ts,tsx src/
+
+      # The publish job ships exactly this verified build, so it never has to
+      # install dependencies or run build code while holding id-token: write.
+      # Last, so a build is only uploaded once every check has passed; overwrite
+      # lets "Re-run failed jobs" replace a `dist` left by an earlier attempt.
+      - name: Upload build 📤
+        if: inputs.upload-dist
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: ${{ env.SDK_DIRECTORY }}/dist
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
 
   # The peer ranges promise React 18.3 / React Native 0.76, but the workspace
   # develops on the latest. This job runs the same type check and unit tests
