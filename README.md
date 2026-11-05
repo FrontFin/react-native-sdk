@@ -46,14 +46,23 @@ today, the install fails by design: wait, or pick an older version.
 ## CI
 
 [`ci.yml`](.github/workflows/ci.yml) runs on pull requests to `main`: type check, lint,
-unit tests with coverage, SonarQube (when `SONAR_TOKEN` is set), build, build check, and
-the unused-dependency, licence and circular-dependency checks.
+unit tests with coverage, build, build check, and
+the unused-dependency, licence and circular-dependency checks. [`release.yml`](.github/workflows/release.yml)
+calls the same workflow before publishing, so a release is gated by every PR check.
 
 ## Releasing
 
-Not set up yet. The release workflow will follow the other Mesh mobile SDKs: run the
+The release workflow follows the other Mesh mobile SDKs: run the
 `bump-version` Claude Code skill ([`.claude/commands/bump-version.md`](.claude/commands/bump-version.md)),
 merge the PR, and `release.yml` publishes from `main`.
+
+`release.yml` reports each release to Slack, configured with repository variables:
+
+| Variable | Value |
+| --- | --- |
+| `RELEASE_SLACK_AUDIENCE` | Slack audience for the post. Unset means no post, flagged in the run summary. |
+| `RELEASE_SUCCESS_MENTION` | Space-separated Slack usergroup IDs (`S…`) pinged on a successful release. |
+| `RELEASE_FAILURE_MENTION` | Space-separated Slack usergroup IDs (`S…`) pinged on a failed release. |
 
 ## License
 

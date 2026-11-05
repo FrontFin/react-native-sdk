@@ -9,7 +9,7 @@ import {
   useRef,
   useState
 } from 'react'
-import { Modal, StyleSheet, useColorScheme } from 'react-native'
+import { Modal, Platform, StyleSheet, useColorScheme, View } from 'react-native'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { WebView as BaseWebView } from 'react-native-webview'
 import type {
@@ -356,41 +356,45 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
             insets once on mount and never follows rotation or inset changes. */}
         <SafeAreaProvider>
           <SafeAreaView style={[styles.container, { backgroundColor }]}>
-            <WebView
-              key={session.id}
-              ref={webViewRef}
-              testID="meshpay-link-webview"
-              source={{ uri: session.href }}
-              style={[styles.webView, { backgroundColor }]}
-              // Every URL reaches onShouldStartLoadWithRequest; the policy decides.
-              // A narrower whitelist would let react-native-webview route the rest
-              // through `Linking.canOpenURL`, which drops wallet deep links.
-              originWhitelist={['*']}
-              javaScriptEnabled
-              domStorageEnabled
-              injectedJavaScriptBeforeContentLoaded={DOCUMENT_START_SCRIPT}
-              injectedJavaScriptBeforeContentLoadedForMainFrameOnly
-              setSupportMultipleWindows
-              javaScriptCanOpenWindowsAutomatically
-              allowFileAccess={false}
-              mixedContentMode="never"
-              bounces={false}
-              webviewDebuggingEnabled={__DEV__}
-              onMessage={onMessage}
-              onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
-              onOpenWindow={onOpenWindow}
-              onNavigationStateChange={onNavigationStateChange}
-              onLoadStart={onLoadStart}
-              onLoad={onLoad}
-              onError={onLoadFailed}
-              onHttpError={onLoadFailed}
-              onContentProcessDidTerminate={onProcessGone}
-              onRenderProcessGone={onProcessGone}
-            />
-            {showLoader ? <Loader color={foregroundColor} /> : null}
-            {showCloseButton ? (
-              <CloseButton color={foregroundColor} onPress={requestClose} />
-            ) : null}
+            {/* The overlays are positioned against this view, not the SafeAreaView:
+                absolute children ignore its padding and would sit under the status bar. */}
+            <View style={styles.content}>
+              <WebView
+                key={session.id}
+                ref={webViewRef}
+                testID="meshpay-link-webview"
+                source={{ uri: session.href }}
+                style={[styles.webView, { backgroundColor: webViewBackground(backgroundColor) }]}
+                // Every URL reaches onShouldStartLoadWithRequest; the policy decides.
+                // A narrower whitelist would let react-native-webview route the rest
+                // through `Linking.canOpenURL`, which drops wallet deep links.
+                originWhitelist={['*']}
+                javaScriptEnabled
+                domStorageEnabled
+                injectedJavaScriptBeforeContentLoaded={DOCUMENT_START_SCRIPT}
+                injectedJavaScriptBeforeContentLoadedForMainFrameOnly
+                setSupportMultipleWindows
+                javaScriptCanOpenWindowsAutomatically
+                allowFileAccess={false}
+                mixedContentMode="never"
+                bounces={false}
+                webviewDebuggingEnabled={__DEV__}
+                onMessage={onMessage}
+                onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
+                onOpenWindow={onOpenWindow}
+                onNavigationStateChange={onNavigationStateChange}
+                onLoadStart={onLoadStart}
+                onLoad={onLoad}
+                onError={onLoadFailed}
+                onHttpError={onLoadFailed}
+                onContentProcessDidTerminate={onProcessGone}
+                onRenderProcessGone={onProcessGone}
+              />
+              {showLoader ? <Loader color={foregroundColor} /> : null}
+              {showCloseButton ? (
+                <CloseButton color={foregroundColor} onPress={requestClose} />
+              ) : null}
+            </View>
           </SafeAreaView>
         </SafeAreaProvider>
       </Modal>
@@ -398,8 +402,17 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
   }
 )
 
+// An opaque background makes WKWebView paint white until Link's first paint, which
+// hides the light close on the dark theme. Clear lets the container's colour show.
+function webViewBackground(color: string) {
+  return Platform.OS === 'ios' ? 'transparent' : color
+}
+
 const styles = StyleSheet.create({
   container: {
+    flex: 1
+  },
+  content: {
     flex: 1
   },
   webView: {

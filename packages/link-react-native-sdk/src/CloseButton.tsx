@@ -26,9 +26,10 @@ export function CloseButton({ color, onPress }: CloseButtonProps) {
 }
 
 const styles = StyleSheet.create({
+  // Same spot as Link's own header close, so the ✕ does not jump when Link loads.
   button: {
     position: 'absolute',
-    top: 46,
+    top: 16,
     right: 16,
     width: 40,
     height: 40,
