@@ -6,6 +6,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## 0.1.3
 
+### Fixed
+- iOS: the native close button no longer hides under the status bar while Link loads
+
 ### Security
 - `linkUrl` is now ignored in release builds (`__DEV__` is false). Release builds always load Link from the environment URL
 
