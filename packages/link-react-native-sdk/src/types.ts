@@ -48,7 +48,8 @@ export type LinkOptions = {
   integrationId?: string
   /** ISO 4217 code (e.g. `'DKK'`) for the currency Link shows and quotes amounts in. */
   displayFiatCurrency?: string
-  /** Advanced / testing only: load Link from a LocalCan tunnel (`https://*.localcan.dev`). */
+  /** Testing only: load Link from a LocalCan tunnel (`https://*.localcan.dev`).
+   *  Ignored in release builds (`__DEV__` is false), and for any other value. */
   linkUrl?: string
 }
 

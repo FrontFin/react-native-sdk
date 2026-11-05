@@ -73,6 +73,20 @@ describe('buildLinkUrl', () => {
     )
     expect(href).toBe('https://abc123.localcan.dev/app?x=1&token=t&clientId=c#top')
   })
+
+  it('ignores a tunnel URL in release builds', () => {
+    const built = buildLinkUrl(
+      't',
+      'c',
+      { environment: 'sbx', linkUrl: 'https://anything.localcan.dev' },
+      null,
+      false
+    )
+    expect(built).toEqual({
+      href: 'https://link.sbx.meshpay.com/?token=t&clientId=c',
+      origin: 'https://link.sbx.meshpay.com'
+    })
+  })
 })
 
 describe('resolveTheme', () => {

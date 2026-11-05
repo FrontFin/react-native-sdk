@@ -70,7 +70,7 @@ session; set `visible` back to `false` in both.
 | `theme` | `'light' \| 'dark' \| 'system'` | — | `system` follows the device appearance. |
 | `integrationId` | `string` | — | Pre-select a wallet or exchange. |
 | `displayFiatCurrency` | `string` | — | ISO 4217 code, e.g. `'DKK'`. A hint; Link validates it. |
-| `linkUrl` | `string` | — | **Testing only.** Load Link from a LocalCan tunnel (`https://*.localcan.dev`). Any other value is ignored. |
+| `linkUrl` | `string` | — | **Testing only.** Load Link from a LocalCan tunnel (`https://*.localcan.dev`). Ignored in release builds, and for any other value. |
 
 ## Session status
 

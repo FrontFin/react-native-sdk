@@ -18,12 +18,16 @@ export type DeviceColorScheme = 'light' | 'dark' | null | undefined
  *
  * Throws when `token` or `clientId` is blank, so a misconfigured integration
  * fails at call time instead of opening a broken Link.
+ *
+ * `allowTunnel` says whether `linkUrl` may be used at all. It defaults to
+ * `__DEV__`, so release builds never use it. Tests inject it to cover both.
  */
 export function buildLinkUrl(
   token: string,
   clientId: string,
   options: LinkOptions,
-  colorScheme: DeviceColorScheme
+  colorScheme: DeviceColorScheme,
+  allowTunnel: boolean = __DEV__
 ): BuiltLinkUrl {
   const trimmedToken = typeof token === 'string' ? token.trim() : ''
   if (trimmedToken.length === 0) {
@@ -43,12 +47,15 @@ export function buildLinkUrl(
     linkUrl
   } = options
 
-  // `linkUrl` (advanced/testing) overrides the environment → URL map, but ONLY for a
-  // LocalCan tunnel (https://*.localcan.dev). Anything else is ignored in favour of
-  // the environment default, so a stray or untrusted value can never redirect Link
-  // to an arbitrary origin.
+  // `linkUrl` (testing only) overrides the environment → URL map, but ONLY in
+  // development builds and only for a LocalCan tunnel (https://*.localcan.dev).
+  // Anyone can register a tunnel subdomain, and the tunnel receives the token and
+  // becomes the trusted bridge origin, so release builds always use the
+  // environment default.
   const base =
-    linkUrl && isLocalCanTunnel(linkUrl) ? linkUrl : (LINK_URLS[environment] ?? LINK_URLS.prod)
+    allowTunnel && linkUrl && isLocalCanTunnel(linkUrl)
+      ? linkUrl
+      : (LINK_URLS[environment] ?? LINK_URLS.prod)
 
   const params: Array<[string, string]> = [
     ['token', trimmedToken],
