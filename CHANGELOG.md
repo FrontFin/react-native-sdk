@@ -4,11 +4,6 @@ All notable changes to the Meshpay React Native SDK are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 0.1.3
-
-### Fixed
-- iOS: the native close button no longer hides under the status bar while Link loads.
-
 ## 0.1.2
 
 ### Added
