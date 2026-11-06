@@ -64,6 +64,24 @@ export function decideNavigation(
 }
 
 /**
+ * Whether a top-frame document that has already started loading is outside the
+ * session's Link origin, so it must not stay in the WebView.
+ *
+ * Second gate behind `decideNavigation`. On Android, react-native-webview backs
+ * `onShouldStartLoadWithRequest` with `shouldOverrideUrlLoading`, which Android
+ * never calls for POST navigations (e.g. a `target=_top` form in an iframe), and
+ * which the library lets through when JS does not answer in time. Every other
+ * page in the main frame is opened externally, so a foreign document here got
+ * past the first gate.
+ */
+export function isForeignTopFrameDocument(url: string, linkOrigin: string): boolean {
+  if (ALLOWED_ABOUT_PAGES.has(url.toLowerCase())) {
+    return false
+  }
+  return getOrigin(url) !== linkOrigin
+}
+
+/**
  * Where a `window.open()` / `target="_blank"` request goes. A new window never
  * opens inside the SDK: `https` and wallet schemes leave the app, anything else
  * is dropped.

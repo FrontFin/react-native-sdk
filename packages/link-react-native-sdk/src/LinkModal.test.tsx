@@ -18,13 +18,15 @@ jest.mock('react-native-webview', () => {
   const state = {
     props: null as Record<string, unknown> | null,
     injectJavaScript: jest.fn(),
-    goBack: jest.fn()
+    goBack: jest.fn(),
+    stopLoading: jest.fn()
   }
   const WebView = React.forwardRef((props: Record<string, unknown>, ref: unknown) => {
     state.props = props
     React.useImperativeHandle(ref, () => ({
       injectJavaScript: state.injectJavaScript,
-      goBack: state.goBack
+      goBack: state.goBack,
+      stopLoading: state.stopLoading
     }))
     return React.createElement(View, { testID: props.testID })
   })
@@ -40,6 +42,7 @@ type MockWebView = {
   props: Record<string, (...args: unknown[]) => unknown> & { source: { uri: string } }
   injectJavaScript: jest.Mock
   goBack: jest.Mock
+  stopLoading: jest.Mock
 }
 
 const webView = (): MockWebView => require('react-native-webview').__mock
@@ -426,18 +429,95 @@ describe('LinkModal – navigation', () => {
     expect(Linking.openURL).toHaveBeenCalledTimes(1)
     expect(Linking.openURL).toHaveBeenCalledWith('https://pay.example/checkout')
   })
+})
 
-  it('shows the native close button on non-Link pages after load', () => {
+describe('LinkModal – top-frame origin check (SR-8)', () => {
+  const FOREIGN = 'https://attacker.example/login'
+  const changeTo = (url: string, canGoBack: boolean) =>
+    act(() => {
+      webView().props.onNavigationStateChange?.({ url, canGoBack })
+    })
+  const shield = () => screen.queryByTestId('meshpay-link-shield')
+
+  it('stops a foreign top-frame document and goes back to Link once per navigation', () => {
+    const { onExit, onError } = setup()
+    postFromLink({ type: 'loaded' })
+    // Android reports one navigation several times (history update, page start,
+    // page finish); a POST never reached onShouldStartLoadWithRequest.
+    changeTo(FOREIGN, true)
+    changeTo(FOREIGN, true)
+    changeTo(FOREIGN, true)
+    expect(webView().stopLoading).toHaveBeenCalledTimes(1)
+    expect(webView().goBack).toHaveBeenCalledTimes(1)
+    expect(Linking.openURL).not.toHaveBeenCalled()
+    expect(shield()).toBeTruthy()
+    expect(screen.getByTestId('meshpay-link-close')).toBeTruthy()
+
+    changeTo(LINK_PAGE, false)
+    expect(shield()).toBeNull()
+    expect(screen.queryByTestId('meshpay-link-close')).toBeNull()
+    expect(onExit).not.toHaveBeenCalled()
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it('checks again for the next foreign navigation after returning to Link', () => {
     setup()
     postFromLink({ type: 'loaded' })
-    act(() => {
-      webView().props.onNavigationStateChange?.({ url: 'https://other.example/', canGoBack: true })
+    changeTo(FOREIGN, true)
+    changeTo(LINK_PAGE, false)
+    changeTo('https://other.example/', true)
+    expect(webView().stopLoading).toHaveBeenCalledTimes(2)
+    expect(webView().goBack).toHaveBeenCalledTimes(2)
+  })
+
+  it('ends the session when there is no Link page to go back to', () => {
+    const { onError } = setup()
+    changeTo(FOREIGN, false)
+    expect(webView().stopLoading).toHaveBeenCalledTimes(1)
+    expect(webView().goBack).not.toHaveBeenCalled()
+    expect(onError).toHaveBeenCalledWith({
+      code: 'session-interrupted',
+      message: 'Link navigated to a page outside its origin.'
     })
-    expect(screen.getByTestId('meshpay-link-close')).toBeTruthy()
+    expect(isOpen()).toBe(false)
+  })
+
+  it('reports canceled instead when the host is already closing', () => {
+    const { onExit, onError, ref } = setup()
+    act(() => ref.current?.close())
+    changeTo(FOREIGN, false)
+    expect(onError).not.toHaveBeenCalled()
+    expect(onExit).toHaveBeenCalledWith({ status: 'canceled' })
+  })
+
+  it('Android back while going back to Link closes instead of going back twice', () => {
+    setup()
+    postFromLink({ type: 'loaded' })
+    changeTo(FOREIGN, true)
     act(() => {
-      webView().props.onNavigationStateChange?.({ url: LINK_PAGE, canGoBack: true })
+      screen.UNSAFE_getByType(require('react-native').Modal).props.onRequestClose()
     })
-    expect(screen.queryByTestId('meshpay-link-close')).toBeNull()
+    expect(webView().goBack).toHaveBeenCalledTimes(1)
+    expect(webView().injectJavaScript).toHaveBeenCalledWith(CLOSE_REQUESTED)
+  })
+
+  it.each([
+    'https://link.sbx.meshpay.com/',
+    'https://link.meshpay.com:8443/',
+    'http://link.meshpay.com/',
+    'https://link.meshpay.com@attacker.example/'
+  ])('treats %s as foreign', url => {
+    setup()
+    changeTo(url, true)
+    expect(webView().stopLoading).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([LINK_PAGE, `${LINK_PAGE}deposit?step=2`, 'about:blank'])('leaves %s alone', url => {
+    setup()
+    changeTo(url, true)
+    expect(webView().stopLoading).not.toHaveBeenCalled()
+    expect(webView().goBack).not.toHaveBeenCalled()
+    expect(shield()).toBeNull()
   })
 })
 

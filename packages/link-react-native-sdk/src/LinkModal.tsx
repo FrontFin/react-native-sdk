@@ -35,8 +35,7 @@ import {
 } from './constants'
 import { openExternally } from './external'
 import { Loader } from './Loader'
-import { decideNavigation, decideNewWindow } from './navigation'
-import { getOrigin } from './origin'
+import { decideNavigation, decideNewWindow, isForeignTopFrameDocument } from './navigation'
 import type { LinkError, LinkExitStatus, LinkModalHandle, LinkModalProps } from './types'
 import { buildLinkUrl } from './url'
 import { sdkVersion } from './version'
@@ -54,6 +53,7 @@ type Outcome = { kind: 'exit'; status: LinkExitStatus } | { kind: 'error'; error
 type WebViewHandle = {
   injectJavaScript: (script: string) => void
   goBack: () => void
+  stopLoading: () => void
 }
 
 // The package's cross-platform typing is a plain FunctionComponent with no ref;
@@ -87,6 +87,8 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
     const [session, setSession] = useState<Session | null>(null)
     const [showCloseButton, setShowCloseButton] = useState(false)
     const [showLoader, setShowLoader] = useState(false)
+    // Covers the WebView while a foreign top-frame document is being sent back.
+    const [ejecting, setEjecting] = useState(false)
 
     const webViewRef = useRef<WebViewHandle>(null)
     const propsRef = useRef(props)
@@ -102,6 +104,9 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
     // error page is same-origin but has no Link close control, so the native
     // close must stay until the next navigation starts.
     const navigationFailedRef = useRef(false)
+    // Set while a foreign top-frame document is being sent back to Link, so the
+    // repeated events for that one navigation do not call `goBack` twice.
+    const ejectingRef = useRef(false)
     // Set when a session ends while `visible` is still true, so Link does not
     // reopen until the host sets `visible` to false and back.
     const awaitingHideRef = useRef(false)
@@ -201,9 +206,11 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       loadedRef.current = false
       canGoBackRef.current = false
       navigationFailedRef.current = false
+      ejectingRef.current = false
       sessionRef.current = next
       setShowCloseButton(false)
       setShowLoader(false)
+      setEjecting(false)
       setSession(next)
       closeButtonTimerRef.current = setTimeout(
         () => setShowCloseButton(true),
@@ -296,20 +303,46 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       }
     }, [])
 
-    const onNavigationStateChange = useCallback((navigation: WebViewNavigation) => {
-      const current = sessionRef.current
-      canGoBackRef.current = navigation.canGoBack
-      if (current && loadedRef.current) {
-        // Link draws its own close; the native one is the way out everywhere else.
-        setShowCloseButton(
-          navigationFailedRef.current || getOrigin(navigation.url) !== current.origin
-        )
-      }
-    }, [])
+    const onNavigationStateChange = useCallback(
+      (navigation: WebViewNavigation) => {
+        const current = sessionRef.current
+        canGoBackRef.current = navigation.canGoBack
+        if (!current) {
+          return
+        }
+        // Second origin gate: Android never routes POST navigations through
+        // onShouldStartLoadWithRequest, so a foreign page (e.g. a `target=_top`
+        // form in an iframe) can commit in the main frame. Never leave it there.
+        if (isForeignTopFrameDocument(navigation.url, current.origin)) {
+          if (!ejectingRef.current) {
+            ejectingRef.current = true
+            setEjecting(true)
+            setShowCloseButton(true)
+            webViewRef.current?.stopLoading()
+            if (navigation.canGoBack) {
+              webViewRef.current?.goBack()
+            } else {
+              fail('session-interrupted', 'Link navigated to a page outside its origin.')
+            }
+          }
+          return
+        }
+        if (ejectingRef.current) {
+          ejectingRef.current = false
+          setEjecting(false)
+        }
+        if (loadedRef.current) {
+          // Link draws its own close; the native one is only needed on an error page.
+          setShowCloseButton(navigationFailedRef.current)
+        }
+      },
+      [fail]
+    )
 
-    // Android back: WebView history first, then close.
+    // Android back: WebView history first, then close. While a foreign document is
+    // being sent back, a second `goBack` would skip past Link, so close instead.
     const onRequestClose = useCallback(() => {
-      if (canGoBackRef.current && !closingRef.current) {
+      if (canGoBackRef.current && !closingRef.current && !ejectingRef.current) {
         webViewRef.current?.goBack()
       } else {
         requestClose()
@@ -390,6 +423,12 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
                 onContentProcessDidTerminate={onProcessGone}
                 onRenderProcessGone={onProcessGone}
               />
+              {ejecting ? (
+                <View
+                  testID="meshpay-link-shield"
+                  style={[StyleSheet.absoluteFill, { backgroundColor }]}
+                />
+              ) : null}
               {showLoader ? <Loader color={foregroundColor} /> : null}
               {showCloseButton ? (
                 <CloseButton color={foregroundColor} onPress={requestClose} />
