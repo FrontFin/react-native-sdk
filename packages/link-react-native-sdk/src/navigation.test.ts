@@ -10,7 +10,7 @@ type Vector = {
   expected: NavigationDecision
 }
 
-describe('navigation policy – shared vectors (N1–N9)', () => {
+describe('navigation policy – shared vectors (N1–N8)', () => {
   it.each((vectors.vectors as Vector[]).map(vector => [vector.id, vector]))('%s', (_id, vector) => {
     const decision = vector.newWindow
       ? decideNewWindow(vector.url)

@@ -1,5 +1,4 @@
 import { LINK_URLS } from './constants'
-import { getOrigin } from './origin'
 import type { LinkOptions, LinkTheme } from './types'
 
 export type BuiltLinkUrl = {
@@ -34,21 +33,13 @@ export function buildLinkUrl(
     throw new Error('LinkModal: clientId is required')
   }
 
-  const {
-    environment = 'prod',
-    language,
-    theme,
-    integrationId,
-    displayFiatCurrency,
-    linkUrl
-  } = options
-
-  // `linkUrl` (advanced/testing) overrides the environment → URL map, but ONLY for a
-  // LocalCan tunnel (https://*.localcan.dev). Anything else is ignored in favour of
-  // the environment default, so a stray or untrusted value can never redirect Link
-  // to an arbitrary origin.
-  const base =
-    linkUrl && isLocalCanTunnel(linkUrl) ? linkUrl : (LINK_URLS[environment] ?? LINK_URLS.prod)
+  const { environment = 'prod', language, theme, integrationId, displayFiatCurrency } = options
+  // A bare origin, so it is also the origin bridge messages must come from. An own-key
+  // check, so an untyped value such as 'constructor' falls back to prod instead of
+  // reaching Object.prototype. Not Object.hasOwn: JSC on Android and iOS < 15.4 lack it.
+  const origin = Object.keys(LINK_URLS).includes(environment)
+    ? LINK_URLS[environment]
+    : LINK_URLS.prod
 
   const params: Array<[string, string]> = [
     ['token', trimmedToken],
@@ -67,9 +58,9 @@ export function buildLinkUrl(
     params.push(['fiatCur', displayFiatCurrency])
   }
 
-  const href = appendQuery(base, params)
-  // `base` is either a constant or an origin-checked tunnel URL, so it always has one.
-  const origin = getOrigin(href) as string
+  const query = params.map(([key, value]) => `${formEncode(key)}=${formEncode(value)}`).join('&')
+  // `new URL(origin).toString()` adds the trailing `/`; match it.
+  const href = `${origin}/?${query}`
   return { href, origin }
 }
 
@@ -79,30 +70,6 @@ export function resolveTheme(theme: LinkTheme, colorScheme: DeviceColorScheme): 
     return theme
   }
   return colorScheme === 'dark' ? 'dark' : 'light'
-}
-
-/** True only for an `https://*.localcan.dev` tunnel URL. Subdomains only: the
- *  apex `localcan.dev` is the vendor site, not a tunnel. */
-function isLocalCanTunnel(value: string): boolean {
-  const origin = getOrigin(value)
-  if (!origin?.startsWith('https://')) {
-    return false
-  }
-  const host = origin.slice('https://'.length).split(':')[0] ?? ''
-  return host.endsWith('.localcan.dev')
-}
-
-function appendQuery(base: string, params: Array<[string, string]>): string {
-  const hashIndex = base.indexOf('#')
-  const withoutHash = hashIndex === -1 ? base : base.slice(0, hashIndex)
-  const hash = hashIndex === -1 ? '' : base.slice(hashIndex)
-  // `new URL('https://host').toString()` is `https://host/`; match it.
-  const withPath = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*$/i.test(withoutHash)
-    ? `${withoutHash}/`
-    : withoutHash
-  const query = params.map(([key, value]) => `${formEncode(key)}=${formEncode(value)}`).join('&')
-  const separator = withPath.includes('?') ? '&' : '?'
-  return `${withPath}${separator}${query}${hash}`
 }
 
 /** application/x-www-form-urlencoded, byte-for-byte like `URLSearchParams`. */
