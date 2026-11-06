@@ -36,8 +36,10 @@ export function buildLinkUrl(
   const { environment = 'prod', language, theme, integrationId, displayFiatCurrency } = options
   // A bare origin, so it is also the origin bridge messages must come from. An own-key
   // check, so an untyped value such as 'constructor' falls back to prod instead of
-  // reaching Object.prototype.
-  const origin = Object.hasOwn(LINK_URLS, environment) ? LINK_URLS[environment] : LINK_URLS.prod
+  // reaching Object.prototype. Not Object.hasOwn: JSC on Android and iOS < 15.4 lack it.
+  const origin = Object.keys(LINK_URLS).includes(environment)
+    ? LINK_URLS[environment]
+    : LINK_URLS.prod
 
   const params: Array<[string, string]> = [
     ['token', trimmedToken],
