@@ -1,4 +1,6 @@
 import vectors from '../test-vectors/link-url.json'
+import { LINK_URLS } from './constants'
+import { getOrigin } from './origin'
 import type { LinkOptions } from './types'
 import { buildLinkUrl, resolveTheme } from './url'
 
@@ -27,6 +29,22 @@ describe('buildLinkUrl', () => {
       'https://link.sbx.meshpay.com'
     )
   })
+
+  // buildLinkUrl uses each LINK_URLS entry as both the URL base and the trusted origin.
+  it.each(Object.entries(LINK_URLS))('keeps the %s Link URL a bare origin', (_, url) => {
+    expect(getOrigin(url)).toBe(url)
+  })
+
+  it.each(['staging', 'constructor', '__proto__', 'toString'])(
+    'falls back to prod for an unknown environment from untyped callers (%s)',
+    environment => {
+      const options = { environment } as unknown as LinkOptions
+      expect(buildLinkUrl('t', 'c', options, null)).toEqual({
+        href: 'https://link.meshpay.com/?token=t&clientId=c',
+        origin: 'https://link.meshpay.com'
+      })
+    }
+  )
 
   it('ignores a removed `linkUrl` option from untyped callers, even a LocalCan tunnel', () => {
     const options = { environment: 'dev', linkUrl: 'https://anything.localcan.dev' } as LinkOptions

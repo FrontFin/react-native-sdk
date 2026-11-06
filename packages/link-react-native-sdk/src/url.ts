@@ -1,5 +1,4 @@
 import { LINK_URLS } from './constants'
-import { getOrigin } from './origin'
 import type { LinkOptions, LinkTheme } from './types'
 
 export type BuiltLinkUrl = {
@@ -35,7 +34,10 @@ export function buildLinkUrl(
   }
 
   const { environment = 'prod', language, theme, integrationId, displayFiatCurrency } = options
-  const base = LINK_URLS[environment] ?? LINK_URLS.prod
+  // A bare origin, so it is also the origin bridge messages must come from. An own-key
+  // check, so an untyped value such as 'constructor' falls back to prod instead of
+  // reaching Object.prototype.
+  const origin = Object.hasOwn(LINK_URLS, environment) ? LINK_URLS[environment] : LINK_URLS.prod
 
   const params: Array<[string, string]> = [
     ['token', trimmedToken],
@@ -54,9 +56,9 @@ export function buildLinkUrl(
     params.push(['fiatCur', displayFiatCurrency])
   }
 
-  const href = appendQuery(base, params)
-  // `base` is one of the LINK_URLS constants, so it always has an origin.
-  const origin = getOrigin(href) as string
+  const query = params.map(([key, value]) => `${formEncode(key)}=${formEncode(value)}`).join('&')
+  // `new URL(origin).toString()` adds the trailing `/`; match it.
+  const href = `${origin}/?${query}`
   return { href, origin }
 }
 
@@ -66,19 +68,6 @@ export function resolveTheme(theme: LinkTheme, colorScheme: DeviceColorScheme): 
     return theme
   }
   return colorScheme === 'dark' ? 'dark' : 'light'
-}
-
-function appendQuery(base: string, params: Array<[string, string]>): string {
-  const hashIndex = base.indexOf('#')
-  const withoutHash = hashIndex === -1 ? base : base.slice(0, hashIndex)
-  const hash = hashIndex === -1 ? '' : base.slice(hashIndex)
-  // `new URL('https://host').toString()` is `https://host/`; match it.
-  const withPath = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*$/i.test(withoutHash)
-    ? `${withoutHash}/`
-    : withoutHash
-  const query = params.map(([key, value]) => `${formEncode(key)}=${formEncode(value)}`).join('&')
-  const separator = withPath.includes('?') ? '&' : '?'
-  return `${withPath}${separator}${query}${hash}`
 }
 
 /** application/x-www-form-urlencoded, byte-for-byte like `URLSearchParams`. */
