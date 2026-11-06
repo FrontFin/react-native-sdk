@@ -9,7 +9,7 @@ type Vector = {
   expectedError?: boolean
 }
 
-describe('buildLinkUrl – shared vectors (U1–U12)', () => {
+describe('buildLinkUrl – shared vectors (U1–U7)', () => {
   it.each((vectors.vectors as Vector[]).map(vector => [vector.id, vector]))('%s', (_id, vector) => {
     const { token, clientId, options, colorScheme } = vector.input
     const build = () => buildLinkUrl(token, clientId, options, colorScheme)
@@ -26,9 +26,14 @@ describe('buildLinkUrl', () => {
     expect(buildLinkUrl('t', 'c', { environment: 'sbx' }, null).origin).toBe(
       'https://link.sbx.meshpay.com'
     )
-    expect(
-      buildLinkUrl('t', 'c', { linkUrl: 'https://abc123.localcan.dev:8443/app' }, null).origin
-    ).toBe('https://abc123.localcan.dev:8443')
+  })
+
+  it('ignores a removed `linkUrl` option from untyped callers, even a LocalCan tunnel', () => {
+    const options = { environment: 'dev', linkUrl: 'https://anything.localcan.dev' } as LinkOptions
+    expect(buildLinkUrl('t', 'c', options, null)).toEqual({
+      href: 'https://link.dev.meshpay.com/?token=t&clientId=c',
+      origin: 'https://link.dev.meshpay.com'
+    })
   })
 
   it('does not forward a `flow` option from untyped callers', () => {
@@ -62,16 +67,6 @@ describe('buildLinkUrl', () => {
     const { href } = buildLinkUrl("a b!'()~*", 'c&d=e', { language: 'pt-BR' }, null)
     const expected = new URLSearchParams({ token: "a b!'()~*", clientId: 'c&d=e', lng: 'pt-BR' })
     expect(href).toBe(`https://link.meshpay.com/?${expected.toString()}`)
-  })
-
-  it('appends to a tunnel URL that already has a path, query and hash', () => {
-    const { href } = buildLinkUrl(
-      't',
-      'c',
-      { linkUrl: 'https://abc123.localcan.dev/app?x=1#top' },
-      null
-    )
-    expect(href).toBe('https://abc123.localcan.dev/app?x=1&token=t&clientId=c#top')
   })
 })
 

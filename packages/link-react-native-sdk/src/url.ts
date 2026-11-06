@@ -34,21 +34,8 @@ export function buildLinkUrl(
     throw new Error('LinkModal: clientId is required')
   }
 
-  const {
-    environment = 'prod',
-    language,
-    theme,
-    integrationId,
-    displayFiatCurrency,
-    linkUrl
-  } = options
-
-  // `linkUrl` (advanced/testing) overrides the environment → URL map, but ONLY for a
-  // LocalCan tunnel (https://*.localcan.dev). Anything else is ignored in favour of
-  // the environment default, so a stray or untrusted value can never redirect Link
-  // to an arbitrary origin.
-  const base =
-    linkUrl && isLocalCanTunnel(linkUrl) ? linkUrl : (LINK_URLS[environment] ?? LINK_URLS.prod)
+  const { environment = 'prod', language, theme, integrationId, displayFiatCurrency } = options
+  const base = LINK_URLS[environment] ?? LINK_URLS.prod
 
   const params: Array<[string, string]> = [
     ['token', trimmedToken],
@@ -68,7 +55,7 @@ export function buildLinkUrl(
   }
 
   const href = appendQuery(base, params)
-  // `base` is either a constant or an origin-checked tunnel URL, so it always has one.
+  // `base` is one of the LINK_URLS constants, so it always has an origin.
   const origin = getOrigin(href) as string
   return { href, origin }
 }
@@ -79,17 +66,6 @@ export function resolveTheme(theme: LinkTheme, colorScheme: DeviceColorScheme): 
     return theme
   }
   return colorScheme === 'dark' ? 'dark' : 'light'
-}
-
-/** True only for an `https://*.localcan.dev` tunnel URL. Subdomains only: the
- *  apex `localcan.dev` is the vendor site, not a tunnel. */
-function isLocalCanTunnel(value: string): boolean {
-  const origin = getOrigin(value)
-  if (!origin?.startsWith('https://')) {
-    return false
-  }
-  const host = origin.slice('https://'.length).split(':')[0] ?? ''
-  return host.endsWith('.localcan.dev')
 }
 
 function appendQuery(base: string, params: Array<[string, string]>): string {
