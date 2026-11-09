@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState
 } from 'react'
@@ -406,6 +407,12 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       () => fail('session-interrupted', 'The Link WebView stopped and the session cannot resume.'),
       [fail]
     )
+    // Rebuilt only when the session origin changes, not on every render.
+    const sessionOrigin = session?.origin
+    const documentStartScript = useMemo(
+      () => (sessionOrigin ? buildDocumentStartScript(sdkVersion, sessionOrigin) : undefined),
+      [sessionOrigin]
+    )
 
     if (!session) {
       return null
@@ -441,10 +448,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
                 originWhitelist={['*']}
                 javaScriptEnabled
                 domStorageEnabled
-                injectedJavaScriptBeforeContentLoaded={buildDocumentStartScript(
-                  sdkVersion,
-                  session.origin
-                )}
+                injectedJavaScriptBeforeContentLoaded={documentStartScript}
                 injectedJavaScriptBeforeContentLoadedForMainFrameOnly
                 setSupportMultipleWindows
                 javaScriptCanOpenWindowsAutomatically
