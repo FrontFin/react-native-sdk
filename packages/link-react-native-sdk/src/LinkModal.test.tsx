@@ -474,11 +474,29 @@ describe('LinkModal – top-frame origin check (SR-8)', () => {
     expect(shield()).toBeTruthy()
     expect(screen.getByTestId('meshpay-link-close')).toBeTruthy()
 
+    // Link's reload has no UI until it reports `loaded`.
     startAt(LINK_PAGE, false)
+    expect(shield()).toBeTruthy()
+    expect(screen.getByTestId('meshpay-link-close')).toBeTruthy()
+    postFromLink({ type: 'loaded' })
     expect(shield()).toBeNull()
     expect(screen.queryByTestId('meshpay-link-close')).toBeNull()
     expect(onExit).not.toHaveBeenCalled()
     expect(onError).not.toHaveBeenCalled()
+  })
+
+  it("ignores the foreign document's load finish when it arrives after Link's reload started", () => {
+    const { onError } = setup()
+    postFromLink({ type: 'loaded' })
+    startAt(FOREIGN, true)
+    startAt(LINK_PAGE, false)
+    finishAt(FOREIGN, false)
+    expect(webView().stopLoading).toHaveBeenCalledTimes(1)
+    expect(webView().goBack).toHaveBeenCalledTimes(1)
+    expect(onError).not.toHaveBeenCalled()
+    expect(isOpen()).toBe(true)
+    postFromLink({ type: 'loaded' })
+    expect(shield()).toBeNull()
   })
 
   it('steps back again when the step lands on another foreign entry', () => {
@@ -491,6 +509,7 @@ describe('LinkModal – top-frame origin check (SR-8)', () => {
     expect(webView().goBack).toHaveBeenCalledTimes(3)
     expect(shield()).toBeTruthy()
     startAt(LINK_PAGE, false)
+    postFromLink({ type: 'loaded' })
     expect(shield()).toBeNull()
     expect(onError).not.toHaveBeenCalled()
   })
@@ -522,6 +541,7 @@ describe('LinkModal – top-frame origin check (SR-8)', () => {
     postFromLink({ type: 'loaded' })
     startAt(FOREIGN, true)
     startAt(LINK_PAGE, false)
+    postFromLink({ type: 'loaded' })
     startAt('https://other.example/', true)
     expect(webView().stopLoading).toHaveBeenCalledTimes(2)
     expect(webView().goBack).toHaveBeenCalledTimes(2)

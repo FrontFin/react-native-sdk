@@ -105,8 +105,8 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
     // error page is same-origin but has no Link close control, so the native
     // close must stay until the next navigation starts.
     const navigationFailedRef = useRef(false)
-    // History steps taken back from foreign top-frame documents since Link was
-    // last shown; 0 when none is being sent back.
+    // History steps taken back from foreign top-frame documents since Link last
+    // reported `loaded`; 0 when none is being sent back.
     const ejectStepsRef = useRef(0)
     // Set when a session ends while `visible` is still true, so Link does not
     // reopen until the host sets `visible` to false and back.
@@ -281,6 +281,8 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
           clearTimeout(loaderTimerRef.current)
           loadedRef.current = true
           navigationFailedRef.current = false
+          ejectStepsRef.current = 0
+          setEjecting(false)
           setShowCloseButton(false)
           setShowLoader(false)
           webViewRef.current?.injectJavaScript(buildSdkSpecsScript(sdkVersion))
@@ -359,18 +361,18 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
         }
         if (isForeignTopFrameDocument(navigation.url, current.origin)) {
           // Load starts were handled in onLoadStart, which runs first, and a load
-          // finish repeats the document already being sent back. Only a document
-          // reported without a start (e.g. a failed load) still needs a step.
+          // finish repeats the document already being sent back, even when it
+          // arrives after Link's reload has started. Only a document reported
+          // without a start (e.g. a failed load) still needs a step.
           if (ejectStepsRef.current === 0) {
             stepBackFromForeign(navigation.canGoBack)
           }
           return
         }
-        if (ejectStepsRef.current > 0) {
-          ejectStepsRef.current = 0
-          setEjecting(false)
-        }
-        if (loadedRef.current) {
+        // Until Link reports `loaded`, keep the cover and the native close: Link's
+        // reload has no UI yet, and a late event from the foreign page must not
+        // be taken for a new one.
+        if (ejectStepsRef.current === 0 && loadedRef.current) {
           // Link draws its own close; the native one is needed on an error page and
           // on an `about:` page, which has no Link UI.
           setShowCloseButton(
