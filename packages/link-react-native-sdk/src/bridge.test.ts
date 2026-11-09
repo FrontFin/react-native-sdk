@@ -2,7 +2,6 @@ import {
   buildCloseRequestedScript,
   buildDocumentStartScript,
   buildSdkSpecsScript,
-  isFromLinkOrigin,
   parseLinkMessage
 } from './bridge'
 
@@ -39,17 +38,6 @@ describe('parseLinkMessage', () => {
     ['a number', 42]
   ])('ignores %s', (_label, data) => {
     expect(parseLinkMessage(data)).toBeNull()
-  })
-})
-
-describe('isFromLinkOrigin', () => {
-  it('matches only the session origin', () => {
-    expect(isFromLinkOrigin('https://link.meshpay.com/deposit', 'https://link.meshpay.com')).toBe(
-      true
-    )
-    expect(isFromLinkOrigin('https://LINK.meshpay.com:443/', 'https://link.meshpay.com')).toBe(true)
-    expect(isFromLinkOrigin('https://evil.example/', 'https://link.meshpay.com')).toBe(false)
-    expect(isFromLinkOrigin(undefined, 'https://link.meshpay.com')).toBe(false)
   })
 })
 

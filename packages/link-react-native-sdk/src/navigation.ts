@@ -1,5 +1,4 @@
-import { isFromLinkOrigin } from './bridge'
-import { getOrigin, getScheme, isAllowedAboutPage } from './origin'
+import { getOrigin, getScheme, isAllowedAboutPage, isFromLinkOrigin } from './origin'
 
 export type NavigationDecision =
   | { action: 'load' }

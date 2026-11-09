@@ -24,7 +24,6 @@ import {
   buildCloseRequestedScript,
   buildDocumentStartScript,
   buildSdkSpecsScript,
-  isFromLinkOrigin,
   parseLinkMessage
 } from './bridge'
 import { CloseButton } from './CloseButton'
@@ -39,6 +38,7 @@ import {
 import { openExternally } from './external'
 import { Loader } from './Loader'
 import { decideNavigation, decideNewWindow, isForeignTopFrameDocument } from './navigation'
+import { isFromLinkOrigin } from './origin'
 import type { LinkError, LinkExitStatus, LinkModalHandle, LinkModalProps } from './types'
 import { buildLinkUrl } from './url'
 import { sdkVersion } from './version'

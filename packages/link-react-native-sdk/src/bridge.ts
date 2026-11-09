@@ -1,5 +1,5 @@
 import { SDK_PLATFORM } from './constants'
-import { ALLOWED_ABOUT_PAGES, getOrigin } from './origin'
+import { ALLOWED_ABOUT_PAGES } from './origin'
 import type { LinkExitStatus } from './types'
 
 /**
@@ -37,11 +37,6 @@ export function parseLinkMessage(data: unknown): LinkMessage | null {
     return { type: 'loaded' }
   }
   return null
-}
-
-/** True when a bridge message came from the session's own Link origin. */
-export function isFromLinkOrigin(pageUrl: string | undefined, linkOrigin: string): boolean {
-  return pageUrl !== undefined && getOrigin(pageUrl) === linkOrigin
 }
 
 /**

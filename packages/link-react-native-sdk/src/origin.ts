@@ -47,3 +47,8 @@ export const ALLOWED_ABOUT_PAGES: readonly string[] = ['about:blank', 'about:src
 export function isAllowedAboutPage(url: string): boolean {
   return ALLOWED_ABOUT_PAGES.includes(url.toLowerCase())
 }
+
+/** True when `pageUrl` is on the session's Link origin. */
+export function isFromLinkOrigin(pageUrl: string | undefined, linkOrigin: string): boolean {
+  return pageUrl !== undefined && getOrigin(pageUrl) === linkOrigin
+}
