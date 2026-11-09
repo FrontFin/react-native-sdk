@@ -54,16 +54,49 @@ describe('isFromLinkOrigin', () => {
 })
 
 describe('injected scripts', () => {
-  it('announces the platform and version at document start', () => {
-    expect(buildDocumentStartScript('1.2.3')).toBe(
-      'window.meshSdkPlatform = "reactNative";window.meshSdkVersion = "1.2.3";true;'
+  const LINK = 'https://link.meshpay.com'
+  // Runs the document-start script against a fake page at `href`.
+  const runAt = (href: string, origin: string) => {
+    const page = {
+      location: { href, origin },
+      document: { documentElement: { innerHTML: '<p>page</p>' } },
+      stop: jest.fn()
+    } as Record<string, unknown> & {
+      document: { documentElement: { innerHTML: string } }
+      stop: jest.Mock
+    }
+    new Function('window', 'location', 'document', buildDocumentStartScript('1.2.3', LINK))(
+      page,
+      page.location,
+      page.document
     )
+    return page
+  }
+
+  it('announces the platform and version on the Link origin', () => {
+    const page = runAt(`${LINK}/deposit`, LINK)
+    expect(page.meshSdkPlatform).toBe('reactNative')
+    expect(page.meshSdkVersion).toBe('1.2.3')
+    expect(page.stop).not.toHaveBeenCalled()
   })
 
-  it('JSON-encodes the version instead of concatenating it', () => {
-    expect(buildDocumentStartScript("1'; alert(1); '")).toContain(
-      `window.meshSdkVersion = "1'; alert(1); '";`
-    )
+  it('stops and empties a foreign top-frame document without announcing the host', () => {
+    const page = runAt('https://attacker.example/login', 'https://attacker.example')
+    expect(page.stop).toHaveBeenCalledTimes(1)
+    expect(page.document.documentElement.innerHTML).toBe('')
+    expect(page.meshSdkPlatform).toBeUndefined()
+  })
+
+  it('leaves an allowed about: page alone', () => {
+    const page = runAt('about:blank', 'null')
+    expect(page.stop).not.toHaveBeenCalled()
+    expect(page.meshSdkPlatform).toBeUndefined()
+  })
+
+  it('JSON-encodes the version and origin instead of concatenating them', () => {
+    const script = buildDocumentStartScript("1'; alert(1); '", "x'; alert(1); '")
+    expect(script).toContain(`window.meshSdkVersion = "1'; alert(1); '";`)
+    expect(script).toContain(`location.origin === "x'; alert(1); '"`)
   })
 
   it('posts the meshSDKSpecs handshake and closeRequested to the page', () => {

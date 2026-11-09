@@ -39,3 +39,11 @@ export function getOrigin(url: string): string | undefined {
   const keepPort = port !== undefined && port !== DEFAULT_PORTS[scheme]
   return `${scheme}://${host}${keepPort ? `:${port}` : ''}`
 }
+
+/** `about:` pages a frame may legitimately load (e.g. captcha iframes). */
+export const ALLOWED_ABOUT_PAGES: readonly string[] = ['about:blank', 'about:srcdoc']
+
+/** True for the `about:` pages in `ALLOWED_ABOUT_PAGES`, ignoring case. */
+export function isAllowedAboutPage(url: string): boolean {
+  return ALLOWED_ABOUT_PAGES.includes(url.toLowerCase())
+}

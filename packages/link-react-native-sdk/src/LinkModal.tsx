@@ -16,6 +16,7 @@ import type {
   ShouldStartLoadRequest,
   WebViewMessageEvent,
   WebViewNavigation,
+  WebViewNavigationEvent,
   WebViewOpenWindowEvent
 } from 'react-native-webview/lib/WebViewTypes'
 import {
@@ -31,7 +32,8 @@ import {
   CLOSE_BUTTON_DELAY_MS,
   CLOSE_GRACE_MS,
   LINK_LOAD_TIMEOUT_MS,
-  LOADER_DELAY_MS
+  LOADER_DELAY_MS,
+  MAX_EJECT_STEPS
 } from './constants'
 import { openExternally } from './external'
 import { Loader } from './Loader'
@@ -61,8 +63,6 @@ type WebViewHandle = {
 const WebView = BaseWebView as unknown as ComponentType<
   ComponentProps<typeof BaseWebView> & { ref?: Ref<WebViewHandle> }
 >
-
-const DOCUMENT_START_SCRIPT = buildDocumentStartScript(sdkVersion)
 
 let nextSessionId = 1
 
@@ -104,9 +104,9 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
     // error page is same-origin but has no Link close control, so the native
     // close must stay until the next navigation starts.
     const navigationFailedRef = useRef(false)
-    // Set while a foreign top-frame document is being sent back to Link, so the
-    // repeated events for that one navigation do not call `goBack` twice.
-    const ejectingRef = useRef(false)
+    // History steps taken back from foreign top-frame documents since Link was
+    // last shown; 0 when none is being sent back.
+    const ejectStepsRef = useRef(0)
     // Set when a session ends while `visible` is still true, so Link does not
     // reopen until the host sets `visible` to false and back.
     const awaitingHideRef = useRef(false)
@@ -159,7 +159,11 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       // The host asked to close, so a slow load must not turn it into an error.
       clearTimeout(loadTimerRef.current)
       loadTimerRef.current = undefined
-      webViewRef.current?.injectJavaScript(buildCloseRequestedScript())
+      // A foreign document is not Link and must not get the request. Link is
+      // asked again when it reports `loaded`.
+      if (ejectStepsRef.current === 0) {
+        webViewRef.current?.injectJavaScript(buildCloseRequestedScript())
+      }
       graceTimerRef.current = setTimeout(
         () => finish({ kind: 'exit', status: 'canceled' }),
         CLOSE_GRACE_MS
@@ -206,7 +210,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       loadedRef.current = false
       canGoBackRef.current = false
       navigationFailedRef.current = false
-      ejectingRef.current = false
+      ejectStepsRef.current = 0
       sessionRef.current = next
       setShowCloseButton(false)
       setShowLoader(false)
@@ -279,6 +283,11 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
           setShowCloseButton(false)
           setShowLoader(false)
           webViewRef.current?.injectJavaScript(buildSdkSpecsScript(sdkVersion))
+          // Link (re)loaded after the host asked to close (a slow first load, or
+          // the reload after a foreign document was sent back): ask it again.
+          if (closingRef.current) {
+            webViewRef.current?.injectJavaScript(buildCloseRequestedScript())
+          }
         }
       },
       [finish]
@@ -303,6 +312,43 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       }
     }, [])
 
+    // Second origin gate: Android never routes POST navigations through
+    // onShouldStartLoadWithRequest, so a foreign page (e.g. a `target=_top` form in
+    // an iframe) can commit in the main frame. Never leave it there: take one
+    // history step back, and end the session when there is no step left.
+    const stepBackFromForeign = useCallback(
+      (canGoBack: boolean) => {
+        if (ejectStepsRef.current === 0) {
+          setEjecting(true)
+          setShowCloseButton(true)
+        }
+        ejectStepsRef.current += 1
+        webViewRef.current?.stopLoading()
+        if (canGoBack && ejectStepsRef.current <= MAX_EJECT_STEPS) {
+          webViewRef.current?.goBack()
+        } else {
+          fail('session-interrupted', 'Link navigated to a page outside its origin.')
+        }
+      },
+      [fail]
+    )
+
+    // A load start is one history change: a new document, a same-document entry
+    // (`pushState`) or the step back itself. A foreign one gets its own step back,
+    // so a page that pushed entries of its own cannot hold the WebView.
+    const onLoadStart = useCallback(
+      (event: WebViewNavigationEvent) => {
+        // A new top-frame navigation replaces any failed document.
+        navigationFailedRef.current = false
+        const current = sessionRef.current
+        const { url, canGoBack } = event.nativeEvent
+        if (current && isForeignTopFrameDocument(url, current.origin)) {
+          stepBackFromForeign(canGoBack)
+        }
+      },
+      [stepBackFromForeign]
+    )
+
     const onNavigationStateChange = useCallback(
       (navigation: WebViewNavigation) => {
         const current = sessionRef.current
@@ -310,49 +356,40 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
         if (!current) {
           return
         }
-        // Second origin gate: Android never routes POST navigations through
-        // onShouldStartLoadWithRequest, so a foreign page (e.g. a `target=_top`
-        // form in an iframe) can commit in the main frame. Never leave it there.
         if (isForeignTopFrameDocument(navigation.url, current.origin)) {
-          if (!ejectingRef.current) {
-            ejectingRef.current = true
-            setEjecting(true)
-            setShowCloseButton(true)
-            webViewRef.current?.stopLoading()
-            if (navigation.canGoBack) {
-              webViewRef.current?.goBack()
-            } else {
-              fail('session-interrupted', 'Link navigated to a page outside its origin.')
-            }
+          // Load starts were handled in onLoadStart, which runs first, and a load
+          // finish repeats the document already being sent back. Only a document
+          // reported without a start (e.g. a failed load) still needs a step.
+          if (ejectStepsRef.current === 0) {
+            stepBackFromForeign(navigation.canGoBack)
           }
           return
         }
-        if (ejectingRef.current) {
-          ejectingRef.current = false
+        if (ejectStepsRef.current > 0) {
+          ejectStepsRef.current = 0
           setEjecting(false)
         }
         if (loadedRef.current) {
-          // Link draws its own close; the native one is only needed on an error page.
-          setShowCloseButton(navigationFailedRef.current)
+          // Link draws its own close; the native one is needed on an error page and
+          // on an `about:` page, which has no Link UI.
+          setShowCloseButton(
+            navigationFailedRef.current || !isFromLinkOrigin(navigation.url, current.origin)
+          )
         }
       },
-      [fail]
+      [stepBackFromForeign]
     )
 
     // Android back: WebView history first, then close. While a foreign document is
-    // being sent back, a second `goBack` would skip past Link, so close instead.
+    // being sent back, a further `goBack` would skip past Link, so close instead.
     const onRequestClose = useCallback(() => {
-      if (canGoBackRef.current && !closingRef.current && !ejectingRef.current) {
+      if (canGoBackRef.current && !closingRef.current && ejectStepsRef.current === 0) {
         webViewRef.current?.goBack()
       } else {
         requestClose()
       }
     }, [requestClose])
 
-    // A new top-frame navigation replaces any failed document.
-    const onLoadStart = useCallback(() => {
-      navigationFailedRef.current = false
-    }, [])
     const onLoad = useCallback(() => clearTimeout(loadTimerRef.current), [])
     // Before Link has loaded, a failed page means Link could not be shown. After
     // that, a failed navigation must not discard a session the user may be
@@ -404,7 +441,10 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
                 originWhitelist={['*']}
                 javaScriptEnabled
                 domStorageEnabled
-                injectedJavaScriptBeforeContentLoaded={DOCUMENT_START_SCRIPT}
+                injectedJavaScriptBeforeContentLoaded={buildDocumentStartScript(
+                  sdkVersion,
+                  session.origin
+                )}
                 injectedJavaScriptBeforeContentLoadedForMainFrameOnly
                 setSupportMultipleWindows
                 javaScriptCanOpenWindowsAutomatically

@@ -1,4 +1,5 @@
-import { getOrigin, getScheme } from './origin'
+import { isFromLinkOrigin } from './bridge'
+import { getOrigin, getScheme, isAllowedAboutPage } from './origin'
 
 export type NavigationDecision =
   | { action: 'load' }
@@ -22,9 +23,6 @@ const BLOCKED_SCHEMES = new Set([
   'blob',
   'http'
 ])
-
-/** `about:` pages a frame may legitimately load (e.g. captcha iframes). */
-const ALLOWED_ABOUT_PAGES = new Set(['about:blank', 'about:srcdoc'])
 
 const LOAD: NavigationDecision = { action: 'load' }
 const BLOCK: NavigationDecision = { action: 'block' }
@@ -52,10 +50,10 @@ export function decideNavigation(
     return BLOCK
   }
   if (scheme === 'about') {
-    return ALLOWED_ABOUT_PAGES.has(url.toLowerCase()) ? LOAD : BLOCK
+    return isAllowedAboutPage(url) ? LOAD : BLOCK
   }
   if (scheme === 'https') {
-    if (!isTopFrame || getOrigin(url) === linkOrigin) {
+    if (!isTopFrame || isFromLinkOrigin(url, linkOrigin)) {
       return LOAD
     }
     return { action: 'open-external', url }
@@ -75,10 +73,7 @@ export function decideNavigation(
  * past the first gate.
  */
 export function isForeignTopFrameDocument(url: string, linkOrigin: string): boolean {
-  if (ALLOWED_ABOUT_PAGES.has(url.toLowerCase())) {
-    return false
-  }
-  return getOrigin(url) !== linkOrigin
+  return !isAllowedAboutPage(url) && !isFromLinkOrigin(url, linkOrigin)
 }
 
 /**
