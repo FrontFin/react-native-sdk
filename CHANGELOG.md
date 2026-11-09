@@ -4,13 +4,14 @@ All notable changes to the Meshpay React Native SDK are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 0.2.0
 
 ### Removed
-- `linkUrl` from `LinkOptions`. Link always loads from the environment URL, so no runtime value can redirect Link or its session token to another host (PRG-1951)
+- `linkUrl` from `LinkOptions`. Link always loads from the environment URL.
 
 ### Fixed
-- The native close button sits below the status bar on iOS instead of under it
+- The native close button has a correct position on iOS.
+- On Android, a page from another origin can no longer stay full screen inside Link.
 
 ## 0.1.2
 
