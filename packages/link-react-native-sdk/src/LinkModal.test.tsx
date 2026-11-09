@@ -220,13 +220,25 @@ describe('LinkModal – load errors', () => {
     expect(isOpen()).toBe(false)
   })
 
-  it('stops the load timer once the page loads', () => {
+  it('stops the load timer once the Link page loads', () => {
     const { onError } = setup()
     act(() => {
-      webView().props.onLoad?.()
+      webView().props.onLoad?.({ nativeEvent: { url: LINK_PAGE } })
     })
     act(() => jest.advanceTimersByTime(LINK_LOAD_TIMEOUT_MS * 2))
     expect(onError).not.toHaveBeenCalled()
+  })
+
+  it('keeps the load timer when a page from another origin loads', () => {
+    const { onError } = setup()
+    act(() => {
+      webView().props.onLoad?.({ nativeEvent: { url: 'https://attacker.example/login' } })
+    })
+    act(() => jest.advanceTimersByTime(LINK_LOAD_TIMEOUT_MS))
+    expect(onError).toHaveBeenCalledWith({
+      code: 'load-timeout',
+      message: `Link did not load within ${LINK_LOAD_TIMEOUT_MS}ms.`
+    })
   })
 
   it.each([

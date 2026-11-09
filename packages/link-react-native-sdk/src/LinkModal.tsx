@@ -391,7 +391,14 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       }
     }, [requestClose])
 
-    const onLoad = useCallback(() => clearTimeout(loadTimerRef.current), [])
+    // Only Link's own page stops the load timer: a foreign page that finishes while
+    // it is being sent back must not keep a stalled Link reload from timing out.
+    const onLoad = useCallback((event: WebViewNavigationEvent) => {
+      const current = sessionRef.current
+      if (current && isFromLinkOrigin(event.nativeEvent.url, current.origin)) {
+        clearTimeout(loadTimerRef.current)
+      }
+    }, [])
     // Before Link has loaded, a failed page means Link could not be shown. After
     // that, a failed navigation must not discard a session the user may be
     // halfway through: surface the native close button instead.
