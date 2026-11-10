@@ -1,5 +1,5 @@
 import { SDK_PLATFORM } from './constants'
-import { getOrigin } from './origin'
+import { ALLOWED_ABOUT_PAGES } from './origin'
 import type { LinkExitStatus } from './types'
 
 /**
@@ -39,20 +39,26 @@ export function parseLinkMessage(data: unknown): LinkMessage | null {
   return null
 }
 
-/** True when a bridge message came from the session's own Link origin. */
-export function isFromLinkOrigin(pageUrl: string | undefined, linkOrigin: string): boolean {
-  return pageUrl !== undefined && getOrigin(pageUrl) === linkOrigin
-}
-
 /**
- * Run at document start in the main frame: announces the host to Link before
- * any of its code runs. `isLegacySdk()` and Link's analytics read these globals.
+ * Run at document start in the main frame. On Link's origin it announces the host
+ * before any of Link's code runs (`isLegacySdk()` and Link's analytics read these
+ * globals). Any other top-frame document (one that slipped past
+ * `onShouldStartLoadWithRequest`, such as an Android POST) is stopped and emptied
+ * before its own scripts run, while the native side sends it back to Link. On
+ * iOS this runs before any page script. On Android it is best effort, because
+ * react-native-webview evaluates it from `onPageStarted`.
  */
-export function buildDocumentStartScript(version: string): string {
+export function buildDocumentStartScript(version: string, linkOrigin: string): string {
   return (
+    '(function () {' +
+    `if (location.origin === ${JSON.stringify(linkOrigin)}) {` +
     `window.meshSdkPlatform = ${JSON.stringify(SDK_PLATFORM)};` +
     `window.meshSdkVersion = ${JSON.stringify(version)};` +
-    'true;'
+    `} else if (${JSON.stringify(ALLOWED_ABOUT_PAGES)}.indexOf(location.href.toLowerCase()) === -1) {` +
+    'window.stop();' +
+    "if (document.documentElement) { document.documentElement.innerHTML = ''; }" +
+    '}' +
+    '})();true;'
   )
 }
 

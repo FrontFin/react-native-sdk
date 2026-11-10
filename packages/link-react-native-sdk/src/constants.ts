@@ -39,3 +39,10 @@ export const BACKGROUND_COLORS = {
   dark: '#0E0D0D',
   light: '#FBFBFB'
 } as const
+
+/**
+ * How many history steps the SDK takes back from foreign top-frame documents
+ * before it gives up and ends the session. A foreign page can push history
+ * entries of its own, so one step back may not reach Link.
+ */
+export const MAX_EJECT_STEPS = 10

@@ -1,4 +1,4 @@
-import { getOrigin, getScheme } from './origin'
+import { getOrigin, getScheme, isFromLinkOrigin } from './origin'
 
 describe('getScheme', () => {
   it('returns the lower-cased scheme', () => {
@@ -33,5 +33,16 @@ describe('getOrigin', () => {
     ['no scheme', '//x.example/']
   ])('rejects %s', (_label, url) => {
     expect(getOrigin(url)).toBeUndefined()
+  })
+})
+
+describe('isFromLinkOrigin', () => {
+  it('matches only the session origin', () => {
+    expect(isFromLinkOrigin('https://link.meshpay.com/deposit', 'https://link.meshpay.com')).toBe(
+      true
+    )
+    expect(isFromLinkOrigin('https://LINK.meshpay.com:443/', 'https://link.meshpay.com')).toBe(true)
+    expect(isFromLinkOrigin('https://evil.example/', 'https://link.meshpay.com')).toBe(false)
+    expect(isFromLinkOrigin(undefined, 'https://link.meshpay.com')).toBe(false)
   })
 })
