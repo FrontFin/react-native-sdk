@@ -1,6 +1,6 @@
 {
   "name": "@meshpayhq/link-react-native-sdk",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "A React Native library for opening the Meshpay Link UI",
   "license": "MIT",
   "repository": {

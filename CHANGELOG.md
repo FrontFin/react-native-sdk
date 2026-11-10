@@ -4,6 +4,12 @@ All notable changes to the Meshpay React Native SDK are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.0.0
+
+### Changed
+- First stable release. The public API (`LinkModal`, `LinkModalProps`, `LinkOptions`, `LinkModalHandle` and the exported types) now follows Semantic Versioning: breaking changes ship only in a new major version.
+- `LinkErrorCode` may gain new codes in minor releases. Handle unknown codes, for example with a `default` branch.
+
 ## 0.2.0
 
 ### Removed
