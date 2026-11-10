@@ -2,7 +2,7 @@
   "name": "react-native-sdk",
   "version": "0.0.0",
   "private": true,
-  "description": "Meshpay React Native SDK — monorepo root (not published)",
+  "description": "Mesh React Native SDK — monorepo root (not published)",
   "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@11.13.1",

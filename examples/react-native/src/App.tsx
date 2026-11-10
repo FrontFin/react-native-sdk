@@ -90,7 +90,7 @@ export default function App() {
             keyboardShouldPersistTaps="handled"
             automaticallyAdjustKeyboardInsets
           >
-            <Text style={styles.title}>MeshPay React Native</Text>
+            <Text style={styles.title}>Mesh React Native</Text>
 
             <Section title="Credentials">
               <ClearableField label="Client ID" value={clientId} onChangeText={setClientId} />

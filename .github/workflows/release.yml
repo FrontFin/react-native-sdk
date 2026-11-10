@@ -304,7 +304,7 @@ jobs:
           fi
 
           # VERSION is empty when the version/changelog check itself failed.
-          NAME="Meshpay React Native SDK${VERSION:+ v${VERSION}}"
+          NAME="Mesh React Native SDK${VERSION:+ v${VERSION}}"
           NPM_URL="https://www.npmjs.com/package/${PACKAGE_NAME}/v/${VERSION}"
           RELEASE_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/v${VERSION}"
           FAILED=true

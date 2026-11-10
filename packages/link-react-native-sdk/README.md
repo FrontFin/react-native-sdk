@@ -1,6 +1,6 @@
 # @meshpayhq/link-react-native-sdk
 
-Open the hosted Meshpay Link UI full screen in a React Native app.
+Open the hosted Mesh Link UI full screen in a React Native app.
 
 ## Install
 

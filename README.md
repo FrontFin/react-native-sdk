@@ -1,6 +1,6 @@
-# Meshpay React Native SDK
+# Mesh React Native SDK
 
-React Native SDK for opening the Meshpay Link UI.
+React Native SDK for opening the Mesh Link UI.
 
 Published on npm as
 [`@meshpayhq/link-react-native-sdk`](https://www.npmjs.com/package/@meshpayhq/link-react-native-sdk).

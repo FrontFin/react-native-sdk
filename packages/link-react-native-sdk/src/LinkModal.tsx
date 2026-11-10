@@ -68,7 +68,7 @@ const WebView = BaseWebView as unknown as ComponentType<
 let nextSessionId = 1
 
 /**
- * Opens the hosted Meshpay Link UI full screen in a WebView.
+ * Opens the hosted Mesh Link UI full screen in a WebView.
  *
  * Link opens when `visible` becomes `true`. Exactly one of `onExit` / `onError`
  * fires per session. After it fires, set `visible` to `false`; Link reopens only
