@@ -3,6 +3,13 @@ export type LinkEnvironment = 'dev' | 'prod' | 'sbx'
 
 export type LinkTheme = 'dark' | 'light' | 'system'
 
+/**
+ * Why Link can't be shown or can't continue.
+ *
+ * New codes may be added in minor releases, so handle codes you don't know,
+ * for example with a `default` branch in a `switch`. Existing codes keep their
+ * meaning across 1.x.
+ */
 export type LinkErrorCode =
   /**
    * The Link page failed to load (network error or an HTTP error on the page
