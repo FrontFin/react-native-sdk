@@ -77,7 +77,9 @@ let nextSessionId = 1
  * Closing from the host (`visible` → `false`, or `ref.current.close()`) asks Link
  * to close gracefully, waits up to `CLOSE_GRACE_MS` for its answer, then tears
  * down and calls `onExit` with the status Link reported (or `canceled`). The
- * modal stays mounted during that wait so the request can reach Link.
+ * modal stays mounted during that wait so the request can reach Link. Android
+ * Back on a loaded Link only asks it to close, with no timer: Link may open its
+ * exit prompt and wait for the user.
  * Unmounting while open tears down silently, with no callback.
  */
 export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
@@ -383,11 +385,17 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       [stepBackFromForeign]
     )
 
-    // Android back: WebView history first, then close. While a foreign document is
-    // being sent back, a further `goBack` would skip past Link, so close instead.
+    // Android back: WebView history first, then ask Link to close. While a foreign
+    // document is being sent back, a further `goBack` would skip past Link, so close
+    // instead. A loaded Link decides for itself (it may open an exit prompt), so no
+    // force-close timer runs; before Link has loaded, or on a failed page, the grace timer still applies.
     const onRequestClose = useCallback(() => {
-      if (canGoBackRef.current && !closingRef.current && ejectStepsRef.current === 0) {
+      if (closingRef.current || ejectStepsRef.current !== 0) {
+        requestClose()
+      } else if (canGoBackRef.current) {
         webViewRef.current?.goBack()
+      } else if (loadedRef.current && !navigationFailedRef.current) {
+        webViewRef.current?.injectJavaScript(buildCloseRequestedScript())
       } else {
         requestClose()
       }

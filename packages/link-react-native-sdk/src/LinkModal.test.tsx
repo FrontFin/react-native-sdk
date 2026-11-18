@@ -635,4 +635,39 @@ describe('LinkModal – Android back', () => {
     act(() => jest.advanceTimersByTime(CLOSE_GRACE_MS))
     expect(onExit).toHaveBeenCalledWith({ status: 'canceled' })
   })
+
+  it('asks a loaded Link to close without a force-close timer, and asks again on each press', () => {
+    const { onExit } = setup()
+    postFromLink({ type: 'loaded' })
+    pressBack()
+    expect(webView().injectJavaScript).toHaveBeenCalledWith(CLOSE_REQUESTED)
+    act(() => jest.advanceTimersByTime(CLOSE_GRACE_MS * 5))
+    expect(onExit).not.toHaveBeenCalled()
+    expect(isOpen()).toBe(true)
+    ;(webView().injectJavaScript as jest.Mock).mockClear()
+    pressBack()
+    expect(webView().injectJavaScript).toHaveBeenCalledWith(CLOSE_REQUESTED)
+    postFromLink({ type: 'close', payload: { status: 'canceled' } })
+    expect(onExit).toHaveBeenCalledWith({ status: 'canceled' })
+  })
+
+  it('after a failed page on a loaded Link, Back still ends after the grace period', () => {
+    const { onExit } = setup()
+    postFromLink({ type: 'loaded' })
+    act(() => {
+      webView().props.onHttpError?.({ nativeEvent: { statusCode: 500 } })
+    })
+    pressBack()
+    act(() => jest.advanceTimersByTime(CLOSE_GRACE_MS))
+    expect(onExit).toHaveBeenCalledWith({ status: 'canceled' })
+  })
+
+  it('a host close after Back still ends after the grace period', () => {
+    const { onExit, ref } = setup()
+    postFromLink({ type: 'loaded' })
+    pressBack()
+    act(() => ref.current?.close())
+    act(() => jest.advanceTimersByTime(CLOSE_GRACE_MS))
+    expect(onExit).toHaveBeenCalledWith({ status: 'canceled' })
+  })
 })
