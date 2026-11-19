@@ -89,7 +89,13 @@ linkRef.current?.close()
 ```
 
 The SDK asks Link to close, waits up to 1 s for Link to report the status, then calls
-`onExit`. Unmounting `LinkModal` while it is open tears down without a callback.
+`onExit`, even if Link opens an exit prompt. Unmounting `LinkModal` while it is open tears
+down without a callback.
+
+On Android, the Back button goes through the WebView history first. Once Link has loaded,
+Back then asks Link to close. If Link opens its exit prompt, it stays open until the user
+answers; a second Back within 2 s closes Link at once. Before Link loads, or after a page
+fails to load, Back closes Link at once.
 
 ## Errors
 

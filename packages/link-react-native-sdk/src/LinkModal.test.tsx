@@ -3,6 +3,7 @@ import { createRef } from 'react'
 import { Linking, Platform } from 'react-native'
 import { buildDocumentStartScript } from './bridge'
 import {
+  BACK_EXIT_WINDOW_MS,
   BACKGROUND_COLORS,
   CLOSE_BUTTON_DELAY_MS,
   CLOSE_GRACE_MS,
@@ -620,8 +621,9 @@ describe('LinkModal – Android back', () => {
       screen.UNSAFE_getByType(require('react-native').Modal).props.onRequestClose()
     })
 
-  it('goes back in WebView history first, then closes', () => {
-    const { onExit } = setup()
+  it('goes back in WebView history first, then asks Link to close', () => {
+    setup()
+    postFromLink({ type: 'loaded' })
     act(() => {
       webView().props.onNavigationStateChange?.({ url: LINK_PAGE, canGoBack: true })
     })
@@ -632,6 +634,78 @@ describe('LinkModal – Android back', () => {
     })
     pressBack()
     expect(webView().injectJavaScript).toHaveBeenCalledWith(CLOSE_REQUESTED)
+  })
+
+  it('keeps the exit prompt open: no force-close timer after Back on a loaded Link', () => {
+    const { onExit } = setup()
+    postFromLink({ type: 'loaded' })
+    pressBack()
+    expect(webView().injectJavaScript).toHaveBeenCalledWith(CLOSE_REQUESTED)
+    act(() => jest.advanceTimersByTime(CLOSE_GRACE_MS * 5))
+    expect(onExit).not.toHaveBeenCalled()
+    expect(isOpen()).toBe(true)
+  })
+
+  it('a second Back within the window closes at once', () => {
+    const { onExit } = setup()
+    postFromLink({ type: 'loaded' })
+    pressBack()
+    act(() => jest.advanceTimersByTime(BACK_EXIT_WINDOW_MS - 1))
+    pressBack()
+    expect(onExit).toHaveBeenCalledWith({ status: 'canceled' })
+  })
+
+  it('a second Back after the window asks Link again', () => {
+    const { onExit } = setup()
+    postFromLink({ type: 'loaded' })
+    pressBack()
+    act(() => jest.advanceTimersByTime(BACK_EXIT_WINDOW_MS))
+    ;(webView().injectJavaScript as jest.Mock).mockClear()
+    pressBack()
+    expect(webView().injectJavaScript).toHaveBeenCalledWith(CLOSE_REQUESTED)
+    expect(onExit).not.toHaveBeenCalled()
+  })
+
+  it('Link answering the request ends the session with its status', () => {
+    const { onExit } = setup()
+    postFromLink({ type: 'loaded' })
+    pressBack()
+    postFromLink({ type: 'close', payload: { status: 'success' } })
+    expect(onExit).toHaveBeenCalledWith({ status: 'success' })
+  })
+
+  it('before Link loads, one Back closes at once', () => {
+    const { onExit } = setup()
+    pressBack()
+    expect(webView().injectJavaScript).not.toHaveBeenCalledWith(CLOSE_REQUESTED)
+    expect(onExit).toHaveBeenCalledWith({ status: 'canceled' })
+  })
+
+  it('on a failed page after load, one Back closes at once', () => {
+    const { onExit } = setup()
+    postFromLink({ type: 'loaded' })
+    act(() => {
+      webView().props.onHttpError?.({ nativeEvent: { statusCode: 500 } })
+    })
+    pressBack()
+    expect(onExit).toHaveBeenCalledWith({ status: 'canceled' })
+  })
+
+  it('during a host close on a loaded Link, Back is ignored', () => {
+    const { onExit, ref } = setup()
+    postFromLink({ type: 'loaded' })
+    act(() => ref.current?.close())
+    pressBack()
+    expect(onExit).not.toHaveBeenCalled()
+    postFromLink({ type: 'close', payload: { status: 'success' } })
+    expect(onExit).toHaveBeenCalledWith({ status: 'success' })
+  })
+
+  it('a host close after Back still ends after the grace period', () => {
+    const { onExit, ref } = setup()
+    postFromLink({ type: 'loaded' })
+    pressBack()
+    act(() => ref.current?.close())
     act(() => jest.advanceTimersByTime(CLOSE_GRACE_MS))
     expect(onExit).toHaveBeenCalledWith({ status: 'canceled' })
   })
