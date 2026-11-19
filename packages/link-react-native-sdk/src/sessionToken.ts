@@ -1,12 +1,8 @@
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 
 /**
- * The theme carried in the session token, or `undefined` when it carries none.
- *
- * The token is either a raw code (legacy) or a base64url-encoded JSON envelope such
- * as `{"v":1,"c":"<code>","th":"LINK_THEME_DARK"}`. It is parsed the way Link parses
- * it: valid only as an object with a numeric `v` and a non-empty string `c`. Only
- * `LINK_THEME_LIGHT` and `LINK_THEME_DARK` count. Never throws, never logs.
+ * Reads the theme Link will use from the session token, if present. Returns
+ * `undefined` for any token without a light or dark theme. Never throws or logs.
  */
 export function readTokenTheme(token: string): 'light' | 'dark' | undefined {
   const json = decodeBase64Url(token)
@@ -36,8 +32,8 @@ export function readTokenTheme(token: string): 'light' | 'dark' | undefined {
 }
 
 /**
- * base64url (padding optional) to a UTF-8 string, or `undefined` when the input is
- * not valid base64. A pure decoder: `atob` is missing on some supported engines.
+ * Base64 or base64url (padding optional) to a UTF-8 string, or `undefined` when the
+ * input is not valid. Self-contained because `atob` is not available on every engine.
  */
 export function decodeBase64Url(input: string): string | undefined {
   let base64 = input.replace(/-/g, '+').replace(/_/g, '/')
@@ -63,7 +59,7 @@ export function decodeBase64Url(input: string): string | undefined {
   try {
     return decodeURIComponent(encoded)
   } catch {
-    // Not UTF-8, so not a JSON envelope.
+    // Not valid UTF-8.
     return undefined
   }
 }

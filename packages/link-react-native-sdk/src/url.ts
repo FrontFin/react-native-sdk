@@ -40,8 +40,7 @@ export function buildLinkUrl(token: string, clientId: string, options: LinkOptio
   if (language) {
     params.push(['lng', language])
   }
-  // Passed as-is. `light` / `dark` override the client's portal styling; `system`
-  // leaves the choice to Link (portal styling, else the device).
+  // Pass the theme through unchanged, including 'system': Link resolves 'system' itself.
   if (theme) {
     params.push(['th', theme])
   }
