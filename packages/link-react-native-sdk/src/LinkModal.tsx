@@ -28,6 +28,7 @@ import {
 } from './bridge'
 import { CloseButton } from './CloseButton'
 import {
+  BACK_EXIT_WINDOW_MS,
   BACKGROUND_COLORS,
   CLOSE_BUTTON_DELAY_MS,
   CLOSE_GRACE_MS,
@@ -101,6 +102,8 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
     const closingRef = useRef(false)
     const loadedRef = useRef(false)
     const canGoBackRef = useRef(false)
+    // When Android Back last asked a loaded Link to close; null if it has not.
+    const lastBackCloseRequestAtRef = useRef<number | null>(null)
     // Set when the current top-frame document failed after Link loaded. That
     // error page is same-origin but has no Link close control, so the native
     // close must stay until the next navigation starts.
@@ -210,6 +213,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       hiddenByHostRef.current = false
       loadedRef.current = false
       canGoBackRef.current = false
+      lastBackCloseRequestAtRef.current = null
       navigationFailedRef.current = false
       ejectStepsRef.current = 0
       sessionRef.current = next
@@ -383,15 +387,34 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       [stepBackFromForeign]
     )
 
-    // Android back: WebView history first, then close. While a foreign document is
-    // being sent back, a further `goBack` would skip past Link, so close instead.
+    const cancel = useCallback(() => finish({ kind: 'exit', status: 'canceled' }), [finish])
+
+    // Android back. While a foreign document is being sent back, a further `goBack`
+    // would skip past Link, so close with the grace timer instead. Before Link has
+    // loaded, or on a failed page, nothing can answer a close request: close at once.
+    // On a loaded Link, go back in history first, then ask Link to close with no
+    // force-close timer, so its exit prompt can stay open. A second Back within
+    // BACK_EXIT_WINDOW_MS closes at once. During a host close, Back is ignored: Link's
+    // own `close` (which may report success) or the grace timer ends it.
     const onRequestClose = useCallback(() => {
-      if (canGoBackRef.current && !closingRef.current && ejectStepsRef.current === 0) {
+      if (ejectStepsRef.current !== 0) {
+        requestClose()
+      } else if (!loadedRef.current || navigationFailedRef.current) {
+        cancel()
+      } else if (closingRef.current) {
+        return
+      } else if (canGoBackRef.current) {
         webViewRef.current?.goBack()
       } else {
-        requestClose()
+        const last = lastBackCloseRequestAtRef.current
+        if (last !== null && Date.now() - last < BACK_EXIT_WINDOW_MS) {
+          cancel()
+        } else {
+          lastBackCloseRequestAtRef.current = Date.now()
+          webViewRef.current?.injectJavaScript(buildCloseRequestedScript())
+        }
       }
-    }, [requestClose])
+    }, [requestClose, cancel])
 
     // Only Link's own page stops the load timer: a foreign page that finishes while
     // it is being sent back must not keep a stalled Link reload from timing out.

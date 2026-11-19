@@ -23,6 +23,13 @@ export const LINK_LOAD_TIMEOUT_MS = 15000
 export const CLOSE_GRACE_MS = 1000
 
 /**
+ * After Android Back asks a loaded Link to close, a second Back within this window
+ * closes it at once. This is the way out when Link does not answer, or when the
+ * user does not want its exit prompt.
+ */
+export const BACK_EXIT_WINDOW_MS = 2000
+
+/**
  * How long the native close button stays hidden after a session opens. If Link
  * reports `loaded` sooner, it never appears (Link draws its own close).
  */
