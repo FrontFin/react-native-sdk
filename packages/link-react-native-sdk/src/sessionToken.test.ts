@@ -15,6 +15,12 @@ describe('readTokenTheme', () => {
     ['a light envelope', LIGHT, 'light'],
     ['a padded envelope', pad(LIGHT), 'light'],
     ['an envelope using the URL-safe alphabet', DARK_URL_SAFE, 'dark'],
+    // Padded standard base64 of {"v":1,"c":"ü?>~","th":"LINK_THEME_LIGHT"}: uses `/`.
+    [
+      'a padded standard base64 envelope',
+      'eyJ2IjoxLCJjIjoiw7w/Pn4iLCJ0aCI6IkxJTktfVEhFTUVfTElHSFQifQ==',
+      'light'
+    ],
     // {"v":1,"c":"abc123","th":"LINK_THEME_UNSPECIFIED"}
     [
       'LINK_THEME_UNSPECIFIED',
@@ -24,7 +30,9 @@ describe('readTokenTheme', () => {
     // {"v":1,"c":"abc123"}
     ['a missing th', 'eyJ2IjoxLCJjIjoiYWJjMTIzIn0', undefined],
     // {"v":"1","c":"abc123","th":"LINK_THEME_DARK"}
-    ['a non-numeric v', 'eyJ2IjoiMSIsImMiOiJhYmMxMjMiLCJ0aCI6IkxJTktfVEhFTUVfREFSSyJ9', undefined],
+    ['a string v', 'eyJ2IjoiMSIsImMiOiJhYmMxMjMiLCJ0aCI6IkxJTktfVEhFTUVfREFSSyJ9', undefined],
+    // {"v":true,"c":"abc123","th":"LINK_THEME_DARK"}
+    ['a boolean v', 'eyJ2Ijp0cnVlLCJjIjoiYWJjMTIzIiwidGgiOiJMSU5LX1RIRU1FX0RBUksifQ', undefined],
     // {"v":1,"c":"","th":"LINK_THEME_DARK"}
     ['an empty c', 'eyJ2IjoxLCJjIjoiIiwidGgiOiJMSU5LX1RIRU1FX0RBUksifQ', undefined],
     // {"v":1,"th":"LINK_THEME_DARK"}
