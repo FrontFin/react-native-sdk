@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { createRef } from 'react'
+import * as ReactNative from 'react-native'
 import { Linking, Platform } from 'react-native'
 import { buildDocumentStartScript } from './bridge'
 import {
@@ -128,6 +129,36 @@ describe('LinkModal – opening', () => {
   it('uses the dark background for the dark theme', () => {
     jest.replaceProperty(Platform, 'OS', 'android')
     setup({ options: { theme: 'dark' } })
+    expect(webView().props.style).toEqual(
+      expect.arrayContaining([{ backgroundColor: BACKGROUND_COLORS.dark }])
+    )
+  })
+
+  it('takes the background from the session token for the system theme', () => {
+    jest.replaceProperty(Platform, 'OS', 'android')
+    // base64url of {"v":1,"c":"abc123","th":"LINK_THEME_DARK"}
+    const token = 'eyJ2IjoxLCJjIjoiYWJjMTIzIiwidGgiOiJMSU5LX1RIRU1FX0RBUksifQ'
+    setup({ token, options: { theme: 'system' } })
+    expect(webView().props.style).toEqual(
+      expect.arrayContaining([{ backgroundColor: BACKGROUND_COLORS.dark }])
+    )
+    expect(webView().props.source.uri).toContain('&th=system')
+  })
+
+  it('lets an explicit theme beat the session token', () => {
+    jest.replaceProperty(Platform, 'OS', 'android')
+    // base64url of {"v":1,"c":"abc123","th":"LINK_THEME_DARK"}
+    const token = 'eyJ2IjoxLCJjIjoiYWJjMTIzIiwidGgiOiJMSU5LX1RIRU1FX0RBUksifQ'
+    setup({ token, options: { theme: 'light' } })
+    expect(webView().props.style).toEqual(
+      expect.arrayContaining([{ backgroundColor: BACKGROUND_COLORS.light }])
+    )
+  })
+
+  it('follows the device when the session token has no theme', () => {
+    jest.replaceProperty(Platform, 'OS', 'android')
+    jest.spyOn(ReactNative, 'useColorScheme').mockReturnValue('dark')
+    setup()
     expect(webView().props.style).toEqual(
       expect.arrayContaining([{ backgroundColor: BACKGROUND_COLORS.dark }])
     )

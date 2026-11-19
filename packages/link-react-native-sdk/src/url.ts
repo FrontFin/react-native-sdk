@@ -1,14 +1,11 @@
 import { LINK_URLS } from './constants'
-import type { LinkOptions, LinkTheme } from './types'
+import type { LinkOptions } from './types'
 
 export type BuiltLinkUrl = {
   href: string
   /** Origin of the Link page. Bridge messages from any other origin are ignored. */
   origin: string
 }
-
-/** The device appearance, as reported by `useColorScheme()`. */
-export type DeviceColorScheme = 'light' | 'dark' | null | undefined
 
 /**
  * Build the Link UI URL per the shared Link URL contract: parameters in the
@@ -18,12 +15,7 @@ export type DeviceColorScheme = 'light' | 'dark' | null | undefined
  * Throws when `token` or `clientId` is blank, so a misconfigured integration
  * fails at call time instead of opening a broken Link.
  */
-export function buildLinkUrl(
-  token: string,
-  clientId: string,
-  options: LinkOptions,
-  colorScheme: DeviceColorScheme
-): BuiltLinkUrl {
+export function buildLinkUrl(token: string, clientId: string, options: LinkOptions): BuiltLinkUrl {
   const trimmedToken = typeof token === 'string' ? token.trim() : ''
   if (trimmedToken.length === 0) {
     throw new Error('LinkModal: token is required')
@@ -48,8 +40,10 @@ export function buildLinkUrl(
   if (language) {
     params.push(['lng', language])
   }
+  // Passed as-is. `light` / `dark` override the client's portal styling; `system`
+  // leaves the choice to Link (portal styling, else the device).
   if (theme) {
-    params.push(['th', resolveTheme(theme, colorScheme)])
+    params.push(['th', theme])
   }
   if (integrationId) {
     params.push(['integrationId', integrationId])
@@ -62,14 +56,6 @@ export function buildLinkUrl(
   // `new URL(origin).toString()` adds the trailing `/`; match it.
   const href = `${origin}/?${query}`
   return { href, origin }
-}
-
-/** `light` or `dark`; `system` follows the device appearance (light when unknown). */
-export function resolveTheme(theme: LinkTheme, colorScheme: DeviceColorScheme): 'light' | 'dark' {
-  if (theme !== 'system') {
-    return theme
-  }
-  return colorScheme === 'dark' ? 'dark' : 'light'
 }
 
 /** application/x-www-form-urlencoded, byte-for-byte like `URLSearchParams`. */
