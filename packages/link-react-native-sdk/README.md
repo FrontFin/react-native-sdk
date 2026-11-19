@@ -67,7 +67,7 @@ session; set `visible` back to `false` in both.
 | --- | --- | --- | --- |
 | `environment` | `'prod' \| 'sbx' \| 'dev'` | `'prod'` | Which Link deployment to open. |
 | `language` | `string` | — | UI language, e.g. `'en'`. |
-| `theme` | `'light' \| 'dark' \| 'system'` | `'system'` | `'light'` / `'dark'` force that mode, overriding your portal styling. `'system'` (default) or omitted uses your portal styling: if you styled only one mode, Link always uses it; otherwise it follows the device setting. |
+| `theme` | `'light' \| 'dark' \| 'system'` | — | `system` follows the device appearance. |
 | `integrationId` | `string` | — | Pre-select a wallet or exchange. |
 | `displayFiatCurrency` | `string` | — | ISO 4217 code, e.g. `'DKK'`. A hint; Link validates it. |
 

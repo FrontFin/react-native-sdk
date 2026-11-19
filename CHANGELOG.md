@@ -9,8 +9,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Fixed
 - On Android, Back no longer closes Link's exit prompt after 1 s. A second Back within 2 s closes Link.
 - On Android, Back closes Link at once before it loads or after a page fails to load.
-- `theme: 'system'` is now sent to Link as `th=system` instead of the device appearance, so Link uses your portal styling: if you styled only one mode, Link always uses it; otherwise it follows the device setting. `'light'` / `'dark'` still force that mode.
-- With `theme` set to `'system'` or omitted, the native loading background and close button now take their mode from the session token, so they match Link. Without a theme in the token they follow the device, as before.
 
 ## 1.0.0
 
