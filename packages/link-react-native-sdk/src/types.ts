@@ -49,7 +49,10 @@ export type LinkOptions = {
   environment?: LinkEnvironment
   /** UI language as a locale code (e.g. `'es'`, `'pt-BR'`), passed to Link as `lng`. */
   language?: string
-  /** `system` is resolved from the device appearance when Link opens. */
+  /**
+   * `'light'` / `'dark'` force that mode. `'system'` or unset uses your portal styling,
+   * then the device appearance.
+   */
   theme?: LinkTheme
   /** Pre-select a wallet integration so Link opens straight to its connect step. */
   integrationId?: string
