@@ -60,7 +60,7 @@ merge the PR, and `release.yml` publishes from `main`.
 
 | Variable | Value |
 | --- | --- |
-| `RELEASE_SLACK_AUDIENCE` | Slack audience for the post. Unset means no post, flagged in the run summary. |
+| `RELEASE_SLACK_AUDIENCE` | Slack channel ID (`C…`) for the post. Unset means no post, flagged in the run summary. |
 | `RELEASE_SUCCESS_MENTION` | Space-separated Slack usergroup IDs (`S…`) pinged on a successful release. |
 | `RELEASE_FAILURE_MENTION` | Space-separated Slack usergroup IDs (`S…`) pinged on a failed release. |
 

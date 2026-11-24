@@ -1,5 +1,4 @@
-# Runs on pull requests to main and on manual triggers. Same jobs and step order as
-# FrontFin/mesh-react-native-sdk's CI, with pnpm and Biome instead of yarn and ESLint:
+# Runs on pull requests to main and on manual triggers:
 # type check, lint, unit tests, build, build check, then the unused
 # dependency, strict licence and circular dependency checks.
 # release.yml also calls it (workflow_call) to gate a publish on the same checks.
