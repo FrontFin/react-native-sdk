@@ -1,6 +1,4 @@
-# Runs on pushes to main and on manual triggers. Same jobs as
-# FrontFin/mesh-react-native-sdk's release workflow, with pnpm and Biome instead of
-# yarn and ESLint, and `v`-prefixed tags (v0.1.0) instead of bare versions:
+# Runs on pushes to main and on manual triggers, with `v`-prefixed tags (v0.1.0):
 # detect a version bump in the SDK's package.json against the latest tag, validate
 # the changelog, run the full CI (ci.yml, called as a reusable workflow), publish
 # the dist/ it built to npm through OIDC trusted publishing,
@@ -188,7 +186,7 @@ jobs:
 
       # No NODE_AUTH_TOKEN: publish authenticates via npm OIDC trusted publishing.
       # No --provenance: npm attaches provenance automatically for trusted publishing
-      # from a public repository, and rejects the flag while this repo is internal.
+      # from a public repository.
       - name: Publish to npm 🎉
         if: steps.published.outputs.exists != 'true'
         working-directory: ${{ env.SDK_DIRECTORY }}/dist
@@ -234,9 +232,8 @@ jobs:
             --notes-file "$RUNNER_TEMP/release_notes.md" \
             --target "$GITHUB_SHA"
 
-  # Posts the release outcome (success or failure) to Slack via the shared
-  # FrontFin/cicd-templates post-message action (bot-token based), the same way
-  # FrontFin/link-v2 reports deploys. Runs whenever a release was attempted — a
+  # Posts the release outcome (success or failure) to Slack through the
+  # chat.postMessage API (bot-token based). Runs whenever a release was attempted — a
   # new version was detected, or the version/changelog check itself failed — and
   # never on a plain push without a version bump. The audience-var check lives in
   # the Slack-post step so the summary step still runs when the var is unset,
@@ -353,13 +350,32 @@ jobs:
         # Self-skips when the audience var is unset (records `skipped` as the
         # outcome, which the summary step below flags). continue-on-error covers
         # the outage / token-fail path so a Slack hiccup can't flip a release red.
+        #
+        # Calls chat.postMessage directly (no third-party action), so the step
+        # works from a public repo. The payload is built with jq so the message
+        # is JSON-escaped. The token never reaches argv: the bash builtin printf
+        # writes the header to a process-substitution fd that curl reads (-H @file).
         if: ${{ always() && vars.RELEASE_SLACK_AUDIENCE != '' }}
         continue-on-error: true
-        uses: FrontFin/cicd-templates/actions/slack/post-message@9726773f3f5b33936db89d2a81d22695b043df97
-        with:
-          token: ${{ secrets.GH_ACTIONS_SLACK_APP_TOKEN }}
-          audience: ${{ vars.RELEASE_SLACK_AUDIENCE }}
-          message: ${{ steps.message.outputs.message }}
+        env:
+          SLACK_TOKEN: ${{ secrets.GH_ACTIONS_SLACK_APP_TOKEN }}
+          CHANNEL: ${{ vars.RELEASE_SLACK_AUDIENCE }}
+          MESSAGE: ${{ steps.message.outputs.message }}
+        run: |
+          if [[ -z "$SLACK_TOKEN" || -z "$MESSAGE" ]]; then
+            echo "::error::Missing Slack token or message."
+            exit 1
+          fi
+          PAYLOAD=$(jq -nc --arg channel "$CHANNEL" --arg text "$MESSAGE" '{channel: $channel, text: $text}')
+          RESPONSE=$(curl -sS --fail-with-body --max-time 30 \
+            -H @<(printf 'Authorization: Bearer %s\n' "$SLACK_TOKEN") \
+            -H 'Content-Type: application/json; charset=utf-8' \
+            --data "$PAYLOAD" \
+            https://slack.com/api/chat.postMessage)
+          if [[ "$(jq -r '.ok' <<< "$RESPONSE")" != "true" ]]; then
+            echo "::error::Slack chat.postMessage failed: $(jq -r '.error // "unknown"' <<< "$RESPONSE")"
+            exit 1
+          fi
 
       - name: Record Slack post outcome in the release summary
         # `steps.post.outcome` is `success` (posted), `failure` (Slack outage,
