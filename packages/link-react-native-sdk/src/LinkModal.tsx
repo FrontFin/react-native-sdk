@@ -40,6 +40,7 @@ import { openExternally } from './external'
 import { Loader } from './Loader'
 import { decideNavigation, decideNewWindow, isForeignTopFrameDocument } from './navigation'
 import { isFromLinkOrigin } from './origin'
+import { resolveNativeTheme } from './theme'
 import type { LinkError, LinkExitStatus, LinkModalHandle, LinkModalProps } from './types'
 import { buildLinkUrl } from './url'
 import { sdkVersion } from './version'
@@ -195,18 +196,12 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
         propsRef.current.onError?.({ code: 'load-error', message: `${missing} is required.` })
         return
       }
-      const { href, origin } = buildLinkUrl(
-        trimmedToken,
-        trimmedClientId,
-        options ?? {},
-        colorScheme
-      )
-      const theme = options?.theme ?? 'system'
+      const { href, origin } = buildLinkUrl(trimmedToken, trimmedClientId, options ?? {})
       const next: Session = {
         id: nextSessionId++,
         href,
         origin,
-        dark: theme === 'dark' || (theme === 'system' && colorScheme === 'dark')
+        dark: resolveNativeTheme(options?.theme, trimmedToken, colorScheme) === 'dark'
       }
       doneRef.current = false
       closingRef.current = false
