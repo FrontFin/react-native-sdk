@@ -8,9 +8,6 @@
     "typecheck": "tsc -p .",
     "test": "jest"
   },
-  "overrides": {
-    "image-size": "2.0.4"
-  },
   "devDependencies": {
     "@babel/core": "7.29.6",
     "@react-native/babel-preset": "0.76.9",
