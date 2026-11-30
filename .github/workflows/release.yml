@@ -1,7 +1,7 @@
 # Runs on pushes to main and on manual triggers, with `v`-prefixed tags (v0.1.0):
 # detect a version bump in the SDK's package.json against the latest tag, validate
-# the changelog, run the full CI (ci.yml, called as a reusable workflow), publish
-# the dist/ it built to npm through OIDC trusted publishing,
+# the changelog, run the full CI (ci.yml, called as a reusable workflow), verify
+# and publish the dist/ it built to npm through OIDC trusted publishing,
 # then create the GitHub release (which creates the tag) and announce it on Slack.
 name: Release
 
@@ -44,6 +44,7 @@ jobs:
         with:
           fetch-depth: 1
           fetch-tags: true
+          persist-credentials: false
 
       - name: Check if new version 🔍
         id: version_check
@@ -122,7 +123,9 @@ jobs:
 
   # Kept apart from CI so that id-token: write is never held while dependency,
   # test or build code runs: this job only checks out (for .nvmrc and gitHead),
-  # downloads the dist/ that CI built and verified, and publishes it.
+  # downloads the dist/ that CI built, checks it is that verified build, and
+  # publishes it with lifecycle scripts disabled. The artifact comes from a less
+  # privileged job, so nothing in it is trusted until checked (PRG-2379, PRG-2376).
   publish:
     needs: [check-version, ci]
     runs-on: ubuntu-latest
@@ -132,10 +135,13 @@ jobs:
       contents: read
     env:
       VERSION: ${{ needs.check-version.outputs.version }}
+      DIST_DIGEST: ${{ needs.ci.outputs.dist-digest }}
 
     steps:
       - name: Checkout 🎾
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Node 📚
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -151,6 +157,45 @@ jobs:
         with:
           name: dist
           path: ${{ env.SDK_DIRECTORY }}/dist
+
+      # Runs only bash, find, sha256sum and jq on the artifact, never npm or node,
+      # so nothing in it can execute before it is checked. The digest has to match
+      # the one `checks` recorded right after check:build, which proves this is the
+      # build CI verified. The manifest checks repeat the key parts of check:build
+      # so a failure names the problem.
+      - name: Verify build 🔐
+        env:
+          DIST: ${{ env.SDK_DIRECTORY }}/dist
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+
+          [[ -n "$DIST_DIGEST" ]] || fail "CI recorded no dist/ digest, so the artifact cannot be verified."
+
+          # upload-artifact drops hidden files, so one here (an .npmrc, say) did not
+          # come from CI.
+          HIDDEN=$(find "$DIST" -mindepth 1 -name '.*' -print)
+          [[ -z "$HIDDEN" ]] || fail "dist/ contains hidden files: ${HIDDEN//$'\n'/, }"
+
+          MANIFEST="$DIST/package.json"
+          jq -e 'type == "object"' "$MANIFEST" > /dev/null || fail "dist/package.json is missing or not a JSON object."
+          NAME=$(jq -r '.name // ""' "$MANIFEST")
+          MANIFEST_VERSION=$(jq -r '.version // ""' "$MANIFEST")
+          [[ "$NAME" == "$PACKAGE_NAME" ]] || fail "dist/package.json name is '${NAME}', expected '${PACKAGE_NAME}'."
+          [[ "$MANIFEST_VERSION" == "$VERSION" ]] || fail "dist/package.json version is '${MANIFEST_VERSION}', expected '${VERSION}'."
+          if jq -e 'has("scripts")' "$MANIFEST" > /dev/null; then
+            fail "dist/package.json has \"scripts\", which tools/copy.js removes."
+          fi
+          # npm applies publishConfig as configuration, so it must be exactly what
+          # tools/copy.js carries over from the source package.json in this checkout.
+          EXPECTED_PUBLISH_CONFIG=$(jq -cS '.publishConfig' "${SDK_DIRECTORY}/package.json")
+          PUBLISH_CONFIG=$(jq -cS '.publishConfig' "$MANIFEST")
+          [[ "$PUBLISH_CONFIG" == "$EXPECTED_PUBLISH_CONFIG" ]] || fail "dist/package.json publishConfig is ${PUBLISH_CONFIG}, expected ${EXPECTED_PUBLISH_CONFIG}."
+
+          # Keep this command identical to the one in ci.yml.
+          DIGEST=$(cd "$DIST" && find . -type f -not -path '*/.*' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+          [[ "$DIGEST" == "$DIST_DIGEST" ]] || fail "dist/ digest ${DIGEST} does not match the ${DIST_DIGEST} CI recorded after verifying the build."
+
+          echo "${PACKAGE_NAME}@${VERSION} matches the build CI verified (${DIGEST}) ✓"
 
       # Makes a re-run safe when a previous run published but failed before the
       # GitHub release: npm versions are immutable, so publishing again would fail.
@@ -187,10 +232,12 @@ jobs:
       # No NODE_AUTH_TOKEN: publish authenticates via npm OIDC trusted publishing.
       # No --provenance: npm attaches provenance automatically for trusted publishing
       # from a public repository.
+      # --ignore-scripts: no lifecycle script (prepublishOnly, prepack, ...) may run
+      # while this job holds id-token: write, even one the checks above missed.
       - name: Publish to npm 🎉
         if: steps.published.outputs.exists != 'true'
         working-directory: ${{ env.SDK_DIRECTORY }}/dist
-        run: npm publish --access public --registry https://registry.npmjs.org
+        run: npm publish --ignore-scripts --access public --registry https://registry.npmjs.org
 
   release:
     needs: [check-version, publish]
@@ -205,8 +252,11 @@ jobs:
     steps:
       # Shallow is enough: this job only reads CHANGELOG.md, and gh needs just the
       # .git remote. --target and the compare URL resolve on GitHub's side.
+      # gh authenticates with GH_TOKEN, so the checkout keeps no git credential.
       - name: Checkout 🎾
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Creates the v-prefixed tag on the commit that was built and published,
       # not on whatever main points at by the time this job runs.
