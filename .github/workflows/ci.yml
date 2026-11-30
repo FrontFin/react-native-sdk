@@ -1,6 +1,7 @@
 # Runs on pull requests to main and on manual triggers:
-# type check, lint, unit tests, build, build check, then the unused
-# dependency, strict licence and circular dependency checks.
+# type check, lint, unit tests, build and build check (`checks`), the unused
+# dependency, strict licence and circular dependency audits (`audits`), and the
+# oldest-supported-peers type check and tests.
 # release.yml also calls it (workflow_call) to gate a publish on the same checks.
 name: CI
 
@@ -14,6 +15,10 @@ on:
         description: Upload the built dist/ as the `dist` artifact for a later publish job.
         type: boolean
         default: false
+    outputs:
+      dist-digest:
+        description: SHA-256 over the verified dist/ files, recomputed by the publish job before it publishes.
+        value: ${{ jobs.checks.outputs.dist-digest }}
 
 # When called from release.yml, github.workflow is the caller's name, so this
 # group never collides with a PR run. Only PR runs cancel superseded ones: a
@@ -30,15 +35,22 @@ defaults:
     shell: bash
 
 jobs:
+  # Builds and verifies dist/ and, for a release, uploads it. Only code pinned by
+  # the lockfile runs here: the `npm exec` audits live in `audits`, which never
+  # sees the uploaded build (PRG-2379).
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       SDK_DIRECTORY: packages/link-react-native-sdk
+    outputs:
+      dist-digest: ${{ steps.digest.outputs.dist-digest }}
 
     steps:
       - name: Checkout 🛎️
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Node 📚
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -80,8 +92,74 @@ jobs:
       - name: Check build 🕵️‍♂️
         run: pnpm --filter @meshpayhq/link-react-native-sdk run check:build
 
-      # The three audits below run through `npm exec`, exactly as in the legacy CI:
-      # tldrlegal's pinned `legally` dependency breaks when pnpm dlx resolves it.
+      # Fingerprints the dist/ that check:build just verified. The publish job
+      # recomputes it over the downloaded artifact and refuses to publish on a
+      # mismatch. Hidden files are left out because upload-artifact drops them;
+      # publish fails if any turn up. Keep this command identical to the one in
+      # release.yml.
+      - name: Record build digest 🔏
+        id: digest
+        working-directory: ${{ env.SDK_DIRECTORY }}/dist
+        run: |
+          DIGEST=$(find . -type f -not -path '*/.*' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+          echo "dist/ digest: $DIGEST"
+          echo "dist-digest=$DIGEST" >> "$GITHUB_OUTPUT"
+
+      # The publish job ships exactly this verified build, so it never has to
+      # install dependencies or run build code while holding id-token: write.
+      # Uploading straight after the digest leaves nothing in between that could
+      # change dist/. Publishing still waits for every CI job to pass.
+      # overwrite lets "Re-run failed jobs" replace a `dist` left by an earlier attempt.
+      - name: Upload build 📤
+        if: inputs.upload-dist
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: ${{ env.SDK_DIRECTORY }}/dist
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  # The three audits run through `npm exec`, exactly as in the legacy CI:
+  # tldrlegal's pinned `legally` dependency breaks when pnpm dlx resolves it.
+  # Only the top-level versions are pinned, so their dependency trees resolve at
+  # run time outside the lockfile. That is why they get their own job: it never
+  # builds or uploads dist/ and holds no credentials, so nothing they run can
+  # reach the published package (PRG-2379).
+  audits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SDK_DIRECTORY: packages/link-react-native-sdk
+
+    steps:
+      - name: Checkout 🛎️
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Node 📚
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Activate pinned pnpm 📌
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+        run: |
+          corepack enable
+          corepack prepare --activate
+          pnpm --version
+
+      # tldrlegal reads the installed dependency tree; depcheck and madge read
+      # the sources, which import the generated src/version.ts.
+      - name: Install node modules 📦
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Generate SDK version file 🏷️
+        run: pnpm --filter @meshpayhq/link-react-native-sdk run updateVersion
+
       - name: Check for unused dependencies 🔍
         working-directory: ${{ env.SDK_DIRECTORY }}
         # depcheck exits non-zero when it finds unused dependencies or fails to run.
@@ -99,20 +177,6 @@ jobs:
         working-directory: ${{ env.SDK_DIRECTORY }}
         run: npm exec --ignore-scripts -q --yes -- madge@8.0.0 --circular --no-spinner --extensions ts,tsx src/
 
-      # The publish job ships exactly this verified build, so it never has to
-      # install dependencies or run build code while holding id-token: write.
-      # Last, so a build is only uploaded once every check has passed; overwrite
-      # lets "Re-run failed jobs" replace a `dist` left by an earlier attempt.
-      - name: Upload build 📤
-        if: inputs.upload-dist
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: dist
-          path: ${{ env.SDK_DIRECTORY }}/dist
-          if-no-files-found: error
-          retention-days: 7
-          overwrite: true
-
   # The peer ranges promise React 18.3 / React Native 0.76, but the workspace
   # develops on the latest. This job runs the same type check and unit tests
   # against the oldest supported peers, pinned in compat/oldest.
@@ -126,6 +190,8 @@ jobs:
     steps:
       - name: Checkout 🛎️
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Node 📚
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
