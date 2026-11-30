@@ -1,6 +1,6 @@
 # @meshpayhq/link-react-native-sdk
 
-Open the hosted Meshpay Link UI full screen in a React Native app.
+Open the hosted Mesh Link UI full screen in a React Native app.
 
 ## Install
 
@@ -70,7 +70,6 @@ session; set `visible` back to `false` in both.
 | `theme` | `'light' \| 'dark' \| 'system'` | — | `system` follows the device appearance. |
 | `integrationId` | `string` | — | Pre-select a wallet or exchange. |
 | `displayFiatCurrency` | `string` | — | ISO 4217 code, e.g. `'DKK'`. A hint; Link validates it. |
-| `linkUrl` | `string` | — | **Testing only.** Load Link from a LocalCan tunnel (`https://*.localcan.dev`). Any other value is ignored. |
 
 ## Session status
 
@@ -90,7 +89,13 @@ linkRef.current?.close()
 ```
 
 The SDK asks Link to close, waits up to 1 s for Link to report the status, then calls
-`onExit`. Unmounting `LinkModal` while it is open tears down without a callback.
+`onExit`, even if Link opens an exit prompt. Unmounting `LinkModal` while it is open tears
+down without a callback.
+
+On Android, the Back button goes through the WebView history first. Once Link has loaded,
+Back then asks Link to close. If Link opens its exit prompt, it stays open until the user
+answers; a second Back within 2 s closes Link at once. Before Link loads, or after a page
+fails to load, Back closes Link at once.
 
 ## Errors
 

@@ -1,15 +1,11 @@
 import { LINK_URLS } from './constants'
-import { getOrigin } from './origin'
-import type { LinkOptions, LinkTheme } from './types'
+import type { LinkOptions } from './types'
 
 export type BuiltLinkUrl = {
   href: string
   /** Origin of the Link page. Bridge messages from any other origin are ignored. */
   origin: string
 }
-
-/** The device appearance, as reported by `useColorScheme()`. */
-export type DeviceColorScheme = 'light' | 'dark' | null | undefined
 
 /**
  * Build the Link UI URL per the shared Link URL contract: parameters in the
@@ -19,12 +15,7 @@ export type DeviceColorScheme = 'light' | 'dark' | null | undefined
  * Throws when `token` or `clientId` is blank, so a misconfigured integration
  * fails at call time instead of opening a broken Link.
  */
-export function buildLinkUrl(
-  token: string,
-  clientId: string,
-  options: LinkOptions,
-  colorScheme: DeviceColorScheme
-): BuiltLinkUrl {
+export function buildLinkUrl(token: string, clientId: string, options: LinkOptions): BuiltLinkUrl {
   const trimmedToken = typeof token === 'string' ? token.trim() : ''
   if (trimmedToken.length === 0) {
     throw new Error('LinkModal: token is required')
@@ -34,21 +25,13 @@ export function buildLinkUrl(
     throw new Error('LinkModal: clientId is required')
   }
 
-  const {
-    environment = 'prod',
-    language,
-    theme,
-    integrationId,
-    displayFiatCurrency,
-    linkUrl
-  } = options
-
-  // `linkUrl` (advanced/testing) overrides the environment → URL map, but ONLY for a
-  // LocalCan tunnel (https://*.localcan.dev). Anything else is ignored in favour of
-  // the environment default, so a stray or untrusted value can never redirect Link
-  // to an arbitrary origin.
-  const base =
-    linkUrl && isLocalCanTunnel(linkUrl) ? linkUrl : (LINK_URLS[environment] ?? LINK_URLS.prod)
+  const { environment = 'prod', language, theme, integrationId, displayFiatCurrency } = options
+  // A bare origin, so it is also the origin bridge messages must come from. An own-key
+  // check, so an untyped value such as 'constructor' falls back to prod instead of
+  // reaching Object.prototype. Not Object.hasOwn: JSC on Android and iOS < 15.4 lack it.
+  const origin = Object.keys(LINK_URLS).includes(environment)
+    ? LINK_URLS[environment]
+    : LINK_URLS.prod
 
   const params: Array<[string, string]> = [
     ['token', trimmedToken],
@@ -57,8 +40,9 @@ export function buildLinkUrl(
   if (language) {
     params.push(['lng', language])
   }
+  // Pass the theme through unchanged, including 'system': Link resolves 'system' itself.
   if (theme) {
-    params.push(['th', resolveTheme(theme, colorScheme)])
+    params.push(['th', theme])
   }
   if (integrationId) {
     params.push(['integrationId', integrationId])
@@ -67,42 +51,10 @@ export function buildLinkUrl(
     params.push(['fiatCur', displayFiatCurrency])
   }
 
-  const href = appendQuery(base, params)
-  // `base` is either a constant or an origin-checked tunnel URL, so it always has one.
-  const origin = getOrigin(href) as string
-  return { href, origin }
-}
-
-/** `light` or `dark`; `system` follows the device appearance (light when unknown). */
-export function resolveTheme(theme: LinkTheme, colorScheme: DeviceColorScheme): 'light' | 'dark' {
-  if (theme !== 'system') {
-    return theme
-  }
-  return colorScheme === 'dark' ? 'dark' : 'light'
-}
-
-/** True only for an `https://*.localcan.dev` tunnel URL. Subdomains only: the
- *  apex `localcan.dev` is the vendor site, not a tunnel. */
-function isLocalCanTunnel(value: string): boolean {
-  const origin = getOrigin(value)
-  if (!origin?.startsWith('https://')) {
-    return false
-  }
-  const host = origin.slice('https://'.length).split(':')[0] ?? ''
-  return host.endsWith('.localcan.dev')
-}
-
-function appendQuery(base: string, params: Array<[string, string]>): string {
-  const hashIndex = base.indexOf('#')
-  const withoutHash = hashIndex === -1 ? base : base.slice(0, hashIndex)
-  const hash = hashIndex === -1 ? '' : base.slice(hashIndex)
-  // `new URL('https://host').toString()` is `https://host/`; match it.
-  const withPath = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*$/i.test(withoutHash)
-    ? `${withoutHash}/`
-    : withoutHash
   const query = params.map(([key, value]) => `${formEncode(key)}=${formEncode(value)}`).join('&')
-  const separator = withPath.includes('?') ? '&' : '?'
-  return `${withPath}${separator}${query}${hash}`
+  // `new URL(origin).toString()` adds the trailing `/`; match it.
+  const href = `${origin}/?${query}`
+  return { href, origin }
 }
 
 /** application/x-www-form-urlencoded, byte-for-byte like `URLSearchParams`. */

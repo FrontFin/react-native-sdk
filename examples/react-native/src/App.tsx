@@ -53,7 +53,6 @@ export default function App() {
   const [language, setLanguage] = useState('')
   const [displayFiatCurrency, setDisplayFiatCurrency] = useState('')
   const [integrationId, setIntegrationId] = useState('')
-  const [linkUrl, setLinkUrl] = useState('')
   const [open, setOpen] = useState(false)
   const [result, setResult] = useState('')
 
@@ -62,8 +61,7 @@ export default function App() {
     theme: theme === 'unset' ? undefined : theme,
     language: optional(language),
     displayFiatCurrency: optional(displayFiatCurrency),
-    integrationId: optional(integrationId),
-    linkUrl: optional(linkUrl)
+    integrationId: optional(integrationId)
   }
 
   const onExit = ({ status }: LinkExitSummary) => {
@@ -92,7 +90,7 @@ export default function App() {
             keyboardShouldPersistTaps="handled"
             automaticallyAdjustKeyboardInsets
           >
-            <Text style={styles.title}>MeshPay React Native</Text>
+            <Text style={styles.title}>Mesh React Native</Text>
 
             <Section title="Credentials">
               <ClearableField label="Client ID" value={clientId} onChangeText={setClientId} />
@@ -121,12 +119,6 @@ export default function App() {
                 label="Integration ID (e.g. metamask)"
                 value={integrationId}
                 onChangeText={setIntegrationId}
-              />
-              <ClearableField
-                label="Link URL (LocalCan tunnel — testing)"
-                value={linkUrl}
-                onChangeText={setLinkUrl}
-                keyboardType="url"
               />
             </Section>
 

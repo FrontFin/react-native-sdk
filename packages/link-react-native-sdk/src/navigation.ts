@@ -1,4 +1,4 @@
-import { getOrigin, getScheme } from './origin'
+import { getOrigin, getScheme, isAllowedAboutPage, isFromLinkOrigin } from './origin'
 
 export type NavigationDecision =
   | { action: 'load' }
@@ -22,9 +22,6 @@ const BLOCKED_SCHEMES = new Set([
   'blob',
   'http'
 ])
-
-/** `about:` pages a frame may legitimately load (e.g. captcha iframes). */
-const ALLOWED_ABOUT_PAGES = new Set(['about:blank', 'about:srcdoc'])
 
 const LOAD: NavigationDecision = { action: 'load' }
 const BLOCK: NavigationDecision = { action: 'block' }
@@ -52,15 +49,30 @@ export function decideNavigation(
     return BLOCK
   }
   if (scheme === 'about') {
-    return ALLOWED_ABOUT_PAGES.has(url.toLowerCase()) ? LOAD : BLOCK
+    return isAllowedAboutPage(url) ? LOAD : BLOCK
   }
   if (scheme === 'https') {
-    if (!isTopFrame || getOrigin(url) === linkOrigin) {
+    if (!isTopFrame || isFromLinkOrigin(url, linkOrigin)) {
       return LOAD
     }
     return { action: 'open-external', url }
   }
   return externalAppDecision(url, scheme)
+}
+
+/**
+ * Whether a top-frame document that has already started loading is outside the
+ * session's Link origin, so it must not stay in the WebView.
+ *
+ * Second gate behind `decideNavigation`. On Android, react-native-webview backs
+ * `onShouldStartLoadWithRequest` with `shouldOverrideUrlLoading`, which Android
+ * never calls for POST navigations (e.g. a `target=_top` form in an iframe), and
+ * which the library lets through when JS does not answer in time. Every other
+ * page in the main frame is opened externally, so a foreign document here got
+ * past the first gate.
+ */
+export function isForeignTopFrameDocument(url: string, linkOrigin: string): boolean {
+  return !isAllowedAboutPage(url) && !isFromLinkOrigin(url, linkOrigin)
 }
 
 /**

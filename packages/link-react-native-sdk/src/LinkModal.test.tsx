@@ -1,12 +1,16 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { createRef } from 'react'
+import * as ReactNative from 'react-native'
 import { Linking, Platform } from 'react-native'
+import { buildDocumentStartScript } from './bridge'
 import {
+  BACK_EXIT_WINDOW_MS,
   BACKGROUND_COLORS,
   CLOSE_BUTTON_DELAY_MS,
   CLOSE_GRACE_MS,
   LINK_LOAD_TIMEOUT_MS,
-  LOADER_DELAY_MS
+  LOADER_DELAY_MS,
+  MAX_EJECT_STEPS
 } from './constants'
 import { LinkModal } from './LinkModal'
 import type { LinkModalHandle, LinkModalProps } from './types'
@@ -18,13 +22,15 @@ jest.mock('react-native-webview', () => {
   const state = {
     props: null as Record<string, unknown> | null,
     injectJavaScript: jest.fn(),
-    goBack: jest.fn()
+    goBack: jest.fn(),
+    stopLoading: jest.fn()
   }
   const WebView = React.forwardRef((props: Record<string, unknown>, ref: unknown) => {
     state.props = props
     React.useImperativeHandle(ref, () => ({
       injectJavaScript: state.injectJavaScript,
-      goBack: state.goBack
+      goBack: state.goBack,
+      stopLoading: state.stopLoading
     }))
     return React.createElement(View, { testID: props.testID })
   })
@@ -40,6 +46,7 @@ type MockWebView = {
   props: Record<string, (...args: unknown[]) => unknown> & { source: { uri: string } }
   injectJavaScript: jest.Mock
   goBack: jest.Mock
+  stopLoading: jest.Mock
 }
 
 const webView = (): MockWebView => require('react-native-webview').__mock
@@ -100,7 +107,7 @@ describe('LinkModal – opening', () => {
       uri: 'https://link.sbx.meshpay.com/?token=tok_123&clientId=cid_456&lng=es'
     })
     expect(webView().props.injectedJavaScriptBeforeContentLoaded).toBe(
-      `window.meshSdkPlatform = "reactNative";window.meshSdkVersion = ${JSON.stringify(sdkVersion)};true;`
+      buildDocumentStartScript(sdkVersion, 'https://link.sbx.meshpay.com')
     )
     expect(webView().props.originWhitelist).toEqual(['*'])
     // incognito wipes the host app's cookies on Android and Link's storage on iOS.
@@ -122,6 +129,36 @@ describe('LinkModal – opening', () => {
   it('uses the dark background for the dark theme', () => {
     jest.replaceProperty(Platform, 'OS', 'android')
     setup({ options: { theme: 'dark' } })
+    expect(webView().props.style).toEqual(
+      expect.arrayContaining([{ backgroundColor: BACKGROUND_COLORS.dark }])
+    )
+  })
+
+  it('takes the background from the session token for the system theme', () => {
+    jest.replaceProperty(Platform, 'OS', 'android')
+    // base64url of {"v":1,"c":"abc123","th":"LINK_THEME_DARK"}
+    const token = 'eyJ2IjoxLCJjIjoiYWJjMTIzIiwidGgiOiJMSU5LX1RIRU1FX0RBUksifQ'
+    setup({ token, options: { theme: 'system' } })
+    expect(webView().props.style).toEqual(
+      expect.arrayContaining([{ backgroundColor: BACKGROUND_COLORS.dark }])
+    )
+    expect(webView().props.source.uri).toContain('&th=system')
+  })
+
+  it('lets an explicit theme beat the session token', () => {
+    jest.replaceProperty(Platform, 'OS', 'android')
+    // base64url of {"v":1,"c":"abc123","th":"LINK_THEME_DARK"}
+    const token = 'eyJ2IjoxLCJjIjoiYWJjMTIzIiwidGgiOiJMSU5LX1RIRU1FX0RBUksifQ'
+    setup({ token, options: { theme: 'light' } })
+    expect(webView().props.style).toEqual(
+      expect.arrayContaining([{ backgroundColor: BACKGROUND_COLORS.light }])
+    )
+  })
+
+  it('follows the device when the session token has no theme', () => {
+    jest.replaceProperty(Platform, 'OS', 'android')
+    jest.spyOn(ReactNative, 'useColorScheme').mockReturnValue('dark')
+    setup()
     expect(webView().props.style).toEqual(
       expect.arrayContaining([{ backgroundColor: BACKGROUND_COLORS.dark }])
     )
@@ -215,13 +252,25 @@ describe('LinkModal – load errors', () => {
     expect(isOpen()).toBe(false)
   })
 
-  it('stops the load timer once the page loads', () => {
+  it('stops the load timer once the Link page loads', () => {
     const { onError } = setup()
     act(() => {
-      webView().props.onLoad?.()
+      webView().props.onLoad?.({ nativeEvent: { url: LINK_PAGE } })
     })
     act(() => jest.advanceTimersByTime(LINK_LOAD_TIMEOUT_MS * 2))
     expect(onError).not.toHaveBeenCalled()
+  })
+
+  it('keeps the load timer when a page from another origin loads', () => {
+    const { onError } = setup()
+    act(() => {
+      webView().props.onLoad?.({ nativeEvent: { url: 'https://attacker.example/login' } })
+    })
+    act(() => jest.advanceTimersByTime(LINK_LOAD_TIMEOUT_MS))
+    expect(onError).toHaveBeenCalledWith({
+      code: 'load-timeout',
+      message: `Link did not load within ${LINK_LOAD_TIMEOUT_MS}ms.`
+    })
   })
 
   it.each([
@@ -426,18 +475,174 @@ describe('LinkModal – navigation', () => {
     expect(Linking.openURL).toHaveBeenCalledTimes(1)
     expect(Linking.openURL).toHaveBeenCalledWith('https://pay.example/checkout')
   })
+})
 
-  it('shows the native close button on non-Link pages after load', () => {
+describe('LinkModal – top-frame origin check (SR-8)', () => {
+  const FOREIGN = 'https://attacker.example/login'
+  // A load start reaches onLoadStart and then onNavigationStateChange (Android:
+  // `doUpdateVisitedHistory`); a load finish only onNavigationStateChange.
+  const startAt = (url: string, canGoBack: boolean) =>
+    act(() => {
+      webView().props.onLoadStart?.({ nativeEvent: { url, canGoBack } })
+      webView().props.onNavigationStateChange?.({ url, canGoBack })
+    })
+  const finishAt = (url: string, canGoBack: boolean) =>
+    act(() => {
+      webView().props.onNavigationStateChange?.({ url, canGoBack })
+    })
+  const shield = () => screen.queryByTestId('meshpay-link-shield')
+
+  it('stops a foreign top-frame document and goes back to Link once for its load events', () => {
+    const { onExit, onError } = setup()
+    postFromLink({ type: 'loaded' })
+    // A POST never reached onShouldStartLoadWithRequest; Android reports the
+    // commit and then the finish of that one document.
+    startAt(FOREIGN, true)
+    finishAt(FOREIGN, true)
+    finishAt(FOREIGN, true)
+    expect(webView().stopLoading).toHaveBeenCalledTimes(1)
+    expect(webView().goBack).toHaveBeenCalledTimes(1)
+    expect(Linking.openURL).not.toHaveBeenCalled()
+    expect(shield()).toBeTruthy()
+    expect(screen.getByTestId('meshpay-link-close')).toBeTruthy()
+
+    // Link's reload has no UI until it reports `loaded`.
+    startAt(LINK_PAGE, false)
+    expect(shield()).toBeTruthy()
+    expect(screen.getByTestId('meshpay-link-close')).toBeTruthy()
+    postFromLink({ type: 'loaded' })
+    expect(shield()).toBeNull()
+    expect(screen.queryByTestId('meshpay-link-close')).toBeNull()
+    expect(onExit).not.toHaveBeenCalled()
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it("ignores the foreign document's load finish when it arrives after Link's reload started", () => {
+    const { onError } = setup()
+    postFromLink({ type: 'loaded' })
+    startAt(FOREIGN, true)
+    startAt(LINK_PAGE, false)
+    finishAt(FOREIGN, false)
+    expect(webView().stopLoading).toHaveBeenCalledTimes(1)
+    expect(webView().goBack).toHaveBeenCalledTimes(1)
+    expect(onError).not.toHaveBeenCalled()
+    expect(isOpen()).toBe(true)
+    postFromLink({ type: 'loaded' })
+    expect(shield()).toBeNull()
+  })
+
+  it('steps back again when the step lands on another foreign entry', () => {
+    const { onError } = setup()
+    postFromLink({ type: 'loaded' })
+    // The foreign page pushed entries of its own before the first step back ran.
+    startAt(FOREIGN, true)
+    startAt(`${FOREIGN}#1`, true)
+    startAt(FOREIGN, true)
+    expect(webView().goBack).toHaveBeenCalledTimes(3)
+    expect(shield()).toBeTruthy()
+    startAt(LINK_PAGE, false)
+    postFromLink({ type: 'loaded' })
+    expect(shield()).toBeNull()
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it(`ends the session after ${MAX_EJECT_STEPS} steps back without reaching Link`, () => {
+    const { onError } = setup()
+    for (let step = 0; step <= MAX_EJECT_STEPS; step++) {
+      startAt(FOREIGN, true)
+    }
+    expect(webView().goBack).toHaveBeenCalledTimes(MAX_EJECT_STEPS)
+    expect(onError).toHaveBeenCalledWith({
+      code: 'session-interrupted',
+      message: 'Link navigated to a page outside its origin.'
+    })
+    expect(isOpen()).toBe(false)
+  })
+
+  it('handles a foreign document reported only by a load finish', () => {
     setup()
     postFromLink({ type: 'loaded' })
-    act(() => {
-      webView().props.onNavigationStateChange?.({ url: 'https://other.example/', canGoBack: true })
+    finishAt(FOREIGN, true)
+    finishAt(FOREIGN, true)
+    expect(webView().stopLoading).toHaveBeenCalledTimes(1)
+    expect(webView().goBack).toHaveBeenCalledTimes(1)
+  })
+
+  it('checks again for the next foreign navigation after returning to Link', () => {
+    setup()
+    postFromLink({ type: 'loaded' })
+    startAt(FOREIGN, true)
+    startAt(LINK_PAGE, false)
+    postFromLink({ type: 'loaded' })
+    startAt('https://other.example/', true)
+    expect(webView().stopLoading).toHaveBeenCalledTimes(2)
+    expect(webView().goBack).toHaveBeenCalledTimes(2)
+  })
+
+  it('ends the session when there is no Link page to go back to', () => {
+    const { onError } = setup()
+    startAt(FOREIGN, false)
+    expect(webView().stopLoading).toHaveBeenCalledTimes(1)
+    expect(webView().goBack).not.toHaveBeenCalled()
+    expect(onError).toHaveBeenCalledWith({
+      code: 'session-interrupted',
+      message: 'Link navigated to a page outside its origin.'
     })
+    expect(isOpen()).toBe(false)
+  })
+
+  it('reports canceled instead when the host is already closing', () => {
+    const { onExit, onError, ref } = setup()
+    act(() => ref.current?.close())
+    startAt(FOREIGN, false)
+    expect(onError).not.toHaveBeenCalled()
+    expect(onExit).toHaveBeenCalledWith({ status: 'canceled' })
+  })
+
+  it('Android back while going back to Link closes, and asks Link once it is back', () => {
+    const { onExit } = setup()
+    postFromLink({ type: 'loaded' })
+    startAt(FOREIGN, true)
+    act(() => {
+      screen.UNSAFE_getByType(require('react-native').Modal).props.onRequestClose()
+    })
+    expect(webView().goBack).toHaveBeenCalledTimes(1)
+    // The foreign document must not get the request.
+    expect(webView().injectJavaScript).not.toHaveBeenCalledWith(CLOSE_REQUESTED)
+    startAt(LINK_PAGE, false)
+    postFromLink({ type: 'loaded' })
+    expect(webView().injectJavaScript).toHaveBeenCalledWith(CLOSE_REQUESTED)
+    postFromLink({ type: 'close', payload: { status: 'success' } })
+    expect(onExit).toHaveBeenCalledWith({ status: 'success' })
+  })
+
+  it('shows the native close on an about: top-frame page, which has no Link UI', () => {
+    setup()
+    postFromLink({ type: 'loaded' })
+    finishAt('about:blank', true)
+    expect(shield()).toBeNull()
     expect(screen.getByTestId('meshpay-link-close')).toBeTruthy()
-    act(() => {
-      webView().props.onNavigationStateChange?.({ url: LINK_PAGE, canGoBack: true })
-    })
+    finishAt(LINK_PAGE, true)
     expect(screen.queryByTestId('meshpay-link-close')).toBeNull()
+  })
+
+  it.each([
+    'https://link.sbx.meshpay.com/',
+    'https://link.meshpay.com:8443/',
+    'http://link.meshpay.com/',
+    'https://link.meshpay.com@attacker.example/'
+  ])('treats %s as foreign', url => {
+    setup()
+    startAt(url, true)
+    expect(webView().stopLoading).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([LINK_PAGE, `${LINK_PAGE}deposit?step=2`, 'about:blank'])('leaves %s alone', url => {
+    setup()
+    startAt(url, true)
+    expect(webView().stopLoading).not.toHaveBeenCalled()
+    expect(webView().goBack).not.toHaveBeenCalled()
+    expect(shield()).toBeNull()
   })
 })
 
@@ -447,8 +652,9 @@ describe('LinkModal – Android back', () => {
       screen.UNSAFE_getByType(require('react-native').Modal).props.onRequestClose()
     })
 
-  it('goes back in WebView history first, then closes', () => {
-    const { onExit } = setup()
+  it('goes back in WebView history first, then asks Link to close', () => {
+    setup()
+    postFromLink({ type: 'loaded' })
     act(() => {
       webView().props.onNavigationStateChange?.({ url: LINK_PAGE, canGoBack: true })
     })
@@ -459,6 +665,78 @@ describe('LinkModal – Android back', () => {
     })
     pressBack()
     expect(webView().injectJavaScript).toHaveBeenCalledWith(CLOSE_REQUESTED)
+  })
+
+  it('keeps the exit prompt open: no force-close timer after Back on a loaded Link', () => {
+    const { onExit } = setup()
+    postFromLink({ type: 'loaded' })
+    pressBack()
+    expect(webView().injectJavaScript).toHaveBeenCalledWith(CLOSE_REQUESTED)
+    act(() => jest.advanceTimersByTime(CLOSE_GRACE_MS * 5))
+    expect(onExit).not.toHaveBeenCalled()
+    expect(isOpen()).toBe(true)
+  })
+
+  it('a second Back within the window closes at once', () => {
+    const { onExit } = setup()
+    postFromLink({ type: 'loaded' })
+    pressBack()
+    act(() => jest.advanceTimersByTime(BACK_EXIT_WINDOW_MS - 1))
+    pressBack()
+    expect(onExit).toHaveBeenCalledWith({ status: 'canceled' })
+  })
+
+  it('a second Back after the window asks Link again', () => {
+    const { onExit } = setup()
+    postFromLink({ type: 'loaded' })
+    pressBack()
+    act(() => jest.advanceTimersByTime(BACK_EXIT_WINDOW_MS))
+    ;(webView().injectJavaScript as jest.Mock).mockClear()
+    pressBack()
+    expect(webView().injectJavaScript).toHaveBeenCalledWith(CLOSE_REQUESTED)
+    expect(onExit).not.toHaveBeenCalled()
+  })
+
+  it('Link answering the request ends the session with its status', () => {
+    const { onExit } = setup()
+    postFromLink({ type: 'loaded' })
+    pressBack()
+    postFromLink({ type: 'close', payload: { status: 'success' } })
+    expect(onExit).toHaveBeenCalledWith({ status: 'success' })
+  })
+
+  it('before Link loads, one Back closes at once', () => {
+    const { onExit } = setup()
+    pressBack()
+    expect(webView().injectJavaScript).not.toHaveBeenCalledWith(CLOSE_REQUESTED)
+    expect(onExit).toHaveBeenCalledWith({ status: 'canceled' })
+  })
+
+  it('on a failed page after load, one Back closes at once', () => {
+    const { onExit } = setup()
+    postFromLink({ type: 'loaded' })
+    act(() => {
+      webView().props.onHttpError?.({ nativeEvent: { statusCode: 500 } })
+    })
+    pressBack()
+    expect(onExit).toHaveBeenCalledWith({ status: 'canceled' })
+  })
+
+  it('during a host close on a loaded Link, Back is ignored', () => {
+    const { onExit, ref } = setup()
+    postFromLink({ type: 'loaded' })
+    act(() => ref.current?.close())
+    pressBack()
+    expect(onExit).not.toHaveBeenCalled()
+    postFromLink({ type: 'close', payload: { status: 'success' } })
+    expect(onExit).toHaveBeenCalledWith({ status: 'success' })
+  })
+
+  it('a host close after Back still ends after the grace period', () => {
+    const { onExit, ref } = setup()
+    postFromLink({ type: 'loaded' })
+    pressBack()
+    act(() => ref.current?.close())
     act(() => jest.advanceTimersByTime(CLOSE_GRACE_MS))
     expect(onExit).toHaveBeenCalledWith({ status: 'canceled' })
   })

@@ -2,7 +2,7 @@
 
 A bare React Native app that opens Link with `LinkModal`. Paste the client ID and a
 session token minted for it, set any options (environment, theme, language, display fiat
-currency, integration ID, Link URL), and press **Open Link**. The result (`onExit` status
+currency, integration ID), and press **Open Link**. The result (`onExit` status
 or `onError` code) is shown above the button.
 
 The app uses the SDK straight from `packages/link-react-native-sdk/src`, so SDK changes

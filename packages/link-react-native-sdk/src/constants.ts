@@ -23,6 +23,13 @@ export const LINK_LOAD_TIMEOUT_MS = 15000
 export const CLOSE_GRACE_MS = 1000
 
 /**
+ * After Android Back asks a loaded Link to close, a second Back within this window
+ * closes it at once. This is the way out when Link does not answer, or when the
+ * user does not want its exit prompt.
+ */
+export const BACK_EXIT_WINDOW_MS = 2000
+
+/**
  * How long the native close button stays hidden after a session opens. If Link
  * reports `loaded` sooner, it never appears (Link draws its own close).
  */
@@ -39,3 +46,10 @@ export const BACKGROUND_COLORS = {
   dark: '#0E0D0D',
   light: '#FBFBFB'
 } as const
+
+/**
+ * How many history steps the SDK takes back from foreign top-frame documents
+ * before it gives up and ends the session. A foreign page can push history
+ * entries of its own, so one step back may not reach Link.
+ */
+export const MAX_EJECT_STEPS = 10

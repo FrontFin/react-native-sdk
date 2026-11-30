@@ -1,5 +1,10 @@
 import vectors from '../test-vectors/navigation.json'
-import { decideNavigation, decideNewWindow, type NavigationDecision } from './navigation'
+import {
+  decideNavigation,
+  decideNewWindow,
+  isForeignTopFrameDocument,
+  type NavigationDecision
+} from './navigation'
 
 type Vector = {
   id: string
@@ -10,7 +15,7 @@ type Vector = {
   expected: NavigationDecision
 }
 
-describe('navigation policy – shared vectors (N1–N9)', () => {
+describe('navigation policy – shared vectors (N1–N8)', () => {
   it.each((vectors.vectors as Vector[]).map(vector => [vector.id, vector]))('%s', (_id, vector) => {
     const decision = vector.newWindow
       ? decideNewWindow(vector.url)
@@ -107,5 +112,27 @@ describe('decideNewWindow', () => {
     expect(decideNewWindow('javascript:alert(1)')).toEqual({ action: 'block' })
     expect(decideNewWindow('about:blank')).toEqual({ action: 'block' })
     expect(decideNewWindow('')).toEqual({ action: 'block' })
+  })
+})
+
+describe('isForeignTopFrameDocument', () => {
+  it('accepts the Link origin and the allowed about: pages', () => {
+    expect(isForeignTopFrameDocument('https://link.meshpay.com/', LINK)).toBe(false)
+    expect(isForeignTopFrameDocument('https://LINK.meshpay.com:443/deposit?x=1#y', LINK)).toBe(
+      false
+    )
+    expect(isForeignTopFrameDocument('about:blank', LINK)).toBe(false)
+    expect(isForeignTopFrameDocument('about:srcdoc', LINK)).toBe(false)
+  })
+
+  it('rejects any other origin, scheme or malformed URL', () => {
+    expect(isForeignTopFrameDocument('https://attacker.example/', LINK)).toBe(true)
+    expect(isForeignTopFrameDocument('https://link.sbx.meshpay.com/', LINK)).toBe(true)
+    expect(isForeignTopFrameDocument('https://link.meshpay.com:8443/', LINK)).toBe(true)
+    expect(isForeignTopFrameDocument('http://link.meshpay.com/', LINK)).toBe(true)
+    expect(isForeignTopFrameDocument('https://link.meshpay.com@evil.com/', LINK)).toBe(true)
+    expect(isForeignTopFrameDocument('about:config', LINK)).toBe(true)
+    expect(isForeignTopFrameDocument('data:text/html,hi', LINK)).toBe(true)
+    expect(isForeignTopFrameDocument('', LINK)).toBe(true)
   })
 })
