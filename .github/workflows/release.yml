@@ -298,10 +298,7 @@ jobs:
     if: ${{ always() && (needs.check-version.outputs.new_version == 'true' || needs.check-version.result == 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # The Slack token is a secret of this environment, which only main can deploy
-    # to, so a release.yml copied onto another branch can't read it (PRG-2687).
-    # Environment secrets also reach public repos; private-visibility org secrets
-    # don't.
+    # Main-only environment holding the Slack token (PRG-2687).
     environment: release-notify
     # No checkout / no GITHUB_TOKEN use — it only posts to Slack via the bot
     # token. Grant nothing.
