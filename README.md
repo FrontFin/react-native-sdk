@@ -64,6 +64,9 @@ merge the PR, and `release.yml` publishes from `main`.
 | `RELEASE_SUCCESS_MENTION` | Space-separated Slack usergroup IDs (`S…`) pinged on a successful release. |
 | `RELEASE_FAILURE_MENTION` | Space-separated Slack usergroup IDs (`S…`) pinged on a failed release. |
 
+The Slack bot token is the `GH_ACTIONS_SLACK_APP_TOKEN` secret of the `release-notify`
+environment, which only `main` can deploy to.
+
 ## License
 
 [MIT](LICENSE)
