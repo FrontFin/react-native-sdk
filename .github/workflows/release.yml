@@ -298,6 +298,8 @@ jobs:
     if: ${{ always() && (needs.check-version.outputs.new_version == 'true' || needs.check-version.result == 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # Main-only environment holding the Slack token (PRG-2687).
+    environment: release-notify
     # No checkout / no GITHUB_TOKEN use — it only posts to Slack via the bot
     # token. Grant nothing.
     permissions: {}
