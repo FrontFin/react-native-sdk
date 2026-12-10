@@ -6,27 +6,59 @@ import type { LinkExitStatus } from './types'
  * Messages from Link that the SDK acts on. Link also posts `transferFinished`,
  * `withdrawalRequested` and `brokerageAccountAccessToken` to React Native hosts;
  * they are dropped, because their payloads carry user data and broker credentials.
+ * `alive` is the answer to a liveness check, sent by the SDK's own wrapper.
  */
-export type LinkMessage = { type: 'close'; status: LinkExitStatus } | { type: 'loaded' }
+export type LinkMessage =
+  | { type: 'close'; status: LinkExitStatus }
+  | { type: 'loaded' }
+  | { type: 'alive'; id: number }
+
+// Every message from Link's main-frame document carries this prefix and the
+// session nonce. A subframe, or a page that is not Link, cannot read the nonce,
+// so it cannot forge a message, whatever URL the native event reports.
+const ENVELOPE_PREFIX = 'meshpay-bridge:'
+
+// First statement of every injected function that holds the nonce or a check id.
+// A strict function cannot be reached through `fn.caller` or a stack trace's
+// `getFunction()`, so a foreign page that hooked a built-in it calls (such as
+// `toLowerCase`) cannot read the function's source.
+const STRICT = "'use strict';"
+
+/** Random per-session secret, made here so it never depends on the token. */
+export function createNonce(): string {
+  const bytes = new Uint8Array(16)
+  const random = (globalThis as { crypto?: { getRandomValues?: (a: Uint8Array) => unknown } })
+    .crypto
+  if (typeof random?.getRandomValues === 'function') {
+    random.getRandomValues(bytes)
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256)
+    }
+  }
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+}
 
 /**
- * Parse a `window.ReactNativeWebView.postMessage` payload from Link. Anything
- * that is not a known message — invalid JSON, a non-object, a missing `type` —
- * yields `null` and never throws.
+ * Parse a message that came through the SDK's `window.ReactNativeWebView` wrapper.
+ * Anything without the session nonce, with invalid JSON, a non-object or an
+ * unknown `type` yields `null` and never throws.
  */
-export function parseLinkMessage(data: unknown): LinkMessage | null {
-  let message: unknown = data
-  if (typeof data === 'string') {
-    try {
-      message = JSON.parse(data)
-    } catch {
-      return null
-    }
+export function parseLinkMessage(data: unknown, nonce: string): LinkMessage | null {
+  const head = `${ENVELOPE_PREFIX}${nonce}:`
+  if (!nonce || typeof data !== 'string' || !data.startsWith(head)) {
+    return null
+  }
+  let message: unknown
+  try {
+    message = JSON.parse(data.slice(head.length))
+  } catch {
+    return null
   }
   if (typeof message !== 'object' || message === null || Array.isArray(message)) {
     return null
   }
-  const { type, payload } = message as { type?: unknown; payload?: unknown }
+  const { type, payload, id } = message as { type?: unknown; payload?: unknown; id?: unknown }
   if (type === 'close') {
     // Older Link builds post `close` with no payload. Only an explicit `success`
     // counts, so `success` is never reported unless Link says so.
@@ -36,28 +68,75 @@ export function parseLinkMessage(data: unknown): LinkMessage | null {
   if (type === 'loaded') {
     return { type: 'loaded' }
   }
+  if (type === 'alive' && typeof id === 'number') {
+    return { type: 'alive', id }
+  }
   return null
 }
 
 /**
  * Run at document start in the main frame. On Link's origin it announces the host
  * before any of Link's code runs (`isLegacySdk()` and Link's analytics read these
- * globals). Any other top-frame document (one that slipped past
+ * globals) and wraps `window.ReactNativeWebView`, so each message carries the
+ * nonce. Any other top-frame document (one that slipped past
  * `onShouldStartLoadWithRequest`, such as an Android POST) is stopped and emptied
  * before its own scripts run, while the native side sends it back to Link. On
  * iOS this runs before any page script. On Android it is best effort, because
- * react-native-webview evaluates it from `onPageStarted`.
+ * react-native-webview evaluates it from `onPageStarted`, so the SDK runs it
+ * again on load events.
+ *
+ * The wrapper keeps the original bridge object and calls it as a method: the
+ * Android bridges throw when `postMessage` is called detached. It builds the
+ * envelope by plain concatenation, and it tracks, per document, whether Link has
+ * posted `loaded`, so `meshAliveCheck` can answer a liveness check. Running the
+ * script again in the same document changes nothing. The function is strict, so a
+ * foreign page cannot read the nonce from it through a hooked built-in.
  */
-export function buildDocumentStartScript(version: string, linkOrigin: string): string {
+export function buildDocumentStartScript(
+  version: string,
+  linkOrigin: string,
+  nonce: string
+): string {
   return (
-    '(function () {' +
+    `(function () {${STRICT}` +
     `if (location.origin === ${JSON.stringify(linkOrigin)}) {` +
     `window.meshSdkPlatform = ${JSON.stringify(SDK_PLATFORM)};` +
     `window.meshSdkVersion = ${JSON.stringify(version)};` +
+    'var orig = window.ReactNativeWebView;' +
+    "if (orig && typeof orig.postMessage === 'function' && typeof orig.meshAliveCheck !== 'function') {" +
+    `var head = ${JSON.stringify(`${ENVELOPE_PREFIX}${nonce}:`)};` +
+    'var parse = JSON.parse;' +
+    'var loaded = false;' +
+    'var wrapper = {' +
+    'postMessage: function (data) {' +
+    "if (typeof data !== 'string') { return; }" +
+    "try { var m = parse(data); if (m && m.type === 'loaded') { loaded = true; } } catch (e) {}" +
+    'orig.postMessage(head + data);' +
+    '},' +
+    'meshAliveCheck: function (id) {' +
+    'if (loaded) { orig.postMessage(head + \'{"type":"alive","id":\' + id + \'}\'); }' +
+    '}' +
+    '};' +
+    // Not frozen: react-native-webview writes `injectedObjectJson` onto the bridge.
+    'window.ReactNativeWebView = wrapper;' +
+    '}' +
     `} else if (${JSON.stringify(ALLOWED_ABOUT_PAGES)}.indexOf(location.href.toLowerCase()) === -1) {` +
     'window.stop();' +
     "if (document.documentElement) { document.documentElement.innerHTML = ''; }" +
     '}' +
+    '})();true;'
+  )
+}
+
+/**
+ * Asks the current document whether it is a Link that has loaded. Only a Link
+ * document that has seen `loaded` answers, with `alive` and the same `id`.
+ */
+export function buildLivenessCheckScript(id: number): string {
+  return (
+    `(function () {${STRICT}` +
+    'var bridge = window.ReactNativeWebView;' +
+    `if (bridge && typeof bridge.meshAliveCheck === 'function') { bridge.meshAliveCheck(${id}); }` +
     '})();true;'
   )
 }

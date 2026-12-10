@@ -76,6 +76,17 @@ export function isForeignTopFrameDocument(url: string, linkOrigin: string): bool
 }
 
 /**
+ * Whether `url` differs from the `previous` top-frame URL only by its fragment,
+ * which is a same-document navigation. The same URL again is a reload, not this.
+ * Used for liveness only, never to trust a page.
+ */
+export function isFragmentNavigation(url: string, previous: string | undefined): boolean {
+  return (
+    previous !== undefined && url !== previous && url.split('#', 1)[0] === previous.split('#', 1)[0]
+  )
+}
+
+/**
  * Where a `window.open()` / `target="_blank"` request goes. A new window never
  * opens inside the SDK: `https` and wallet schemes leave the app, anything else
  * is dropped.

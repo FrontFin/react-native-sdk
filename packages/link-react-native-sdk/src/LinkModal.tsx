@@ -6,7 +6,6 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
-  useMemo,
   useRef,
   useState
 } from 'react'
@@ -23,7 +22,9 @@ import type {
 import {
   buildCloseRequestedScript,
   buildDocumentStartScript,
+  buildLivenessCheckScript,
   buildSdkSpecsScript,
+  createNonce,
   parseLinkMessage
 } from './bridge'
 import { CloseButton } from './CloseButton'
@@ -38,7 +39,12 @@ import {
 } from './constants'
 import { openExternally } from './external'
 import { Loader } from './Loader'
-import { decideNavigation, decideNewWindow, isForeignTopFrameDocument } from './navigation'
+import {
+  decideNavigation,
+  decideNewWindow,
+  isForeignTopFrameDocument,
+  isFragmentNavigation
+} from './navigation'
 import { isFromLinkOrigin } from './origin'
 import { resolveNativeTheme } from './theme'
 import type { LinkError, LinkExitStatus, LinkModalHandle, LinkModalProps } from './types'
@@ -50,6 +56,10 @@ type Session = {
   href: string
   origin: string
   dark: boolean
+  /** Secret that proves a message came from this session's Link document. */
+  nonce: string
+  /** Document-start script, kept the same for the whole session. */
+  bridgeScript: string
 }
 
 type Outcome = { kind: 'exit'; status: LinkExitStatus } | { kind: 'error'; error: LinkError }
@@ -101,7 +111,16 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
     const sessionRef = useRef<Session | null>(null)
     const doneRef = useRef(false)
     const closingRef = useRef(false)
+    // Link has loaded at least once in this session.
     const loadedRef = useRef(false)
+    // The current top-frame document is a Link that reported `loaded`. False from
+    // the start of a new document until it proves itself, so the native close is
+    // never hidden for a page that cannot answer (a PDF, a static file, an error).
+    const liveRef = useRef(false)
+    // Id of the newest liveness check. A reply to an older one is ignored.
+    const checkIdRef = useRef(0)
+    // The last top-frame URL seen, to tell a fragment change from a new document.
+    const lastUrlRef = useRef<string | undefined>(undefined)
     const canGoBackRef = useRef(false)
     // When Android Back last asked a loaded Link to close; null if it has not.
     const lastBackCloseRequestAtRef = useRef<number | null>(null)
@@ -197,16 +216,21 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
         return
       }
       const { href, origin } = buildLinkUrl(trimmedToken, trimmedClientId, options ?? {})
+      const nonce = createNonce()
       const next: Session = {
         id: nextSessionId++,
         href,
         origin,
-        dark: resolveNativeTheme(options?.theme, trimmedToken, colorScheme) === 'dark'
+        dark: resolveNativeTheme(options?.theme, trimmedToken, colorScheme) === 'dark',
+        nonce,
+        bridgeScript: buildDocumentStartScript(sdkVersion, origin, nonce)
       }
       doneRef.current = false
       closingRef.current = false
       hiddenByHostRef.current = false
       loadedRef.current = false
+      liveRef.current = false
+      lastUrlRef.current = undefined
       canGoBackRef.current = false
       lastBackCloseRequestAtRef.current = null
       navigationFailedRef.current = false
@@ -265,25 +289,49 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       [finish]
     )
 
+    // The current document is a loaded Link: it draws its own close and UI.
+    const markLive = useCallback(() => {
+      clearTimeout(loadTimerRef.current)
+      clearTimeout(closeButtonTimerRef.current)
+      clearTimeout(loaderTimerRef.current)
+      loadedRef.current = true
+      liveRef.current = true
+      navigationFailedRef.current = false
+      ejectStepsRef.current = 0
+      setEjecting(false)
+      setShowCloseButton(false)
+      setShowLoader(false)
+    }, [])
+
+    // Runs the document-start script again (Android runs it too early or not at
+    // all) and, with a `checkId`, asks the document whether Link has loaded. Only a
+    // page on Link's origin gets the script, because it holds the session nonce.
+    const injectBridge = useCallback((current: Session, url: string, checkId?: number) => {
+      if (!isFromLinkOrigin(url, current.origin)) {
+        return
+      }
+      webViewRef.current?.injectJavaScript(
+        checkId === undefined
+          ? current.bridgeScript
+          : current.bridgeScript + buildLivenessCheckScript(checkId)
+      )
+    }, [])
+
     const onMessage = useCallback(
       (event: WebViewMessageEvent) => {
         const current = sessionRef.current
         if (!current || !isFromLinkOrigin(event.nativeEvent.url, current.origin)) {
           return
         }
-        const message = parseLinkMessage(event.nativeEvent.data)
+        const message = parseLinkMessage(event.nativeEvent.data, current.nonce)
         if (message?.type === 'close') {
           finish({ kind: 'exit', status: message.status })
+        } else if (message?.type === 'alive') {
+          if (message.id === checkIdRef.current) {
+            markLive()
+          }
         } else if (message?.type === 'loaded') {
-          clearTimeout(loadTimerRef.current)
-          clearTimeout(closeButtonTimerRef.current)
-          clearTimeout(loaderTimerRef.current)
-          loadedRef.current = true
-          navigationFailedRef.current = false
-          ejectStepsRef.current = 0
-          setEjecting(false)
-          setShowCloseButton(false)
-          setShowLoader(false)
+          markLive()
           webViewRef.current?.injectJavaScript(buildSdkSpecsScript(sdkVersion))
           // Link (re)loaded after the host asked to close (a slow first load, or
           // the reload after a foreign document was sent back): ask it again.
@@ -292,7 +340,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
           }
         }
       },
-      [finish]
+      [finish, markLive]
     )
 
     const onShouldStartLoadWithRequest = useCallback((request: ShouldStartLoadRequest) => {
@@ -342,13 +390,40 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       (event: WebViewNavigationEvent) => {
         // A new top-frame navigation replaces any failed document.
         navigationFailedRef.current = false
+        // Every load start voids the checks in flight, a foreign one too, so a
+        // late reply cannot count while a foreign page is being sent back.
+        const checkId = ++checkIdRef.current
         const current = sessionRef.current
         const { url, canGoBack } = event.nativeEvent
-        if (current && isForeignTopFrameDocument(url, current.origin)) {
-          stepBackFromForeign(canGoBack)
+        const sameDocument = isFragmentNavigation(url, lastUrlRef.current)
+        lastUrlRef.current = url
+        if (!current) {
+          return
         }
+        // Every foreign load start gets its own step back, a fragment change too.
+        if (isForeignTopFrameDocument(url, current.origin)) {
+          stepBackFromForeign(canGoBack)
+          return
+        }
+        if (sameDocument) {
+          return
+        }
+        // A new document must prove it is a loaded Link, or the native close shows.
+        // The first document has its own timers from session open.
+        if (loadedRef.current) {
+          liveRef.current = false
+          clearTimeout(closeButtonTimerRef.current)
+          closeButtonTimerRef.current = setTimeout(
+            () => setShowCloseButton(true),
+            CLOSE_BUTTON_DELAY_MS
+          )
+        }
+        // Android reports the start after the commit, so the check reaches the new
+        // document. iOS reports it before the commit, when the old document would
+        // still answer, so it checks in `onLoad` only.
+        injectBridge(current, url, Platform.OS === 'android' ? checkId : undefined)
       },
-      [stepBackFromForeign]
+      [stepBackFromForeign, injectBridge]
     )
 
     const onNavigationStateChange = useCallback(
@@ -371,7 +446,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
         // Until Link reports `loaded`, keep the cover and the native close: Link's
         // reload has no UI yet, and a late event from the foreign page must not
         // be taken for a new one.
-        if (ejectStepsRef.current === 0 && loadedRef.current) {
+        if (ejectStepsRef.current === 0 && liveRef.current) {
           // Link draws its own close; the native one is needed on an error page and
           // on an `about:` page, which has no Link UI.
           setShowCloseButton(
@@ -394,7 +469,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
     const onRequestClose = useCallback(() => {
       if (ejectStepsRef.current !== 0) {
         requestClose()
-      } else if (!loadedRef.current || navigationFailedRef.current) {
+      } else if (!liveRef.current || navigationFailedRef.current) {
         cancel()
       } else if (closingRef.current) {
         return
@@ -413,12 +488,29 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
 
     // Only Link's own page stops the load timer: a foreign page that finishes while
     // it is being sent back must not keep a stalled Link reload from timing out.
-    const onLoad = useCallback((event: WebViewNavigationEvent) => {
-      const current = sessionRef.current
-      if (current && isFromLinkOrigin(event.nativeEvent.url, current.origin)) {
-        clearTimeout(loadTimerRef.current)
-      }
-    }, [])
+    // iOS reports a finished load after the commit, so the check here reaches the
+    // new document; same-document changes (`pushState`) also end here.
+    const onLoad = useCallback(
+      (event: WebViewNavigationEvent) => {
+        const current = sessionRef.current
+        if (!current) {
+          return
+        }
+        lastUrlRef.current = event.nativeEvent.url
+        if (isFromLinkOrigin(event.nativeEvent.url, current.origin)) {
+          clearTimeout(loadTimerRef.current)
+        }
+        // iOS also reports `onLoad` for the old page's history changes while a new
+        // document is still loading. That page would answer, and the answer would
+        // cancel the close timer for a document that may never load Link. The new
+        // document's own `onLoad` checks it.
+        if (event.nativeEvent.loading) {
+          return
+        }
+        injectBridge(current, event.nativeEvent.url, ++checkIdRef.current)
+      },
+      [injectBridge]
+    )
     // Before Link has loaded, a failed page means Link could not be shown. After
     // that, a failed navigation must not discard a session the user may be
     // halfway through: surface the native close button instead.
@@ -434,13 +526,6 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       () => fail('session-interrupted', 'The Link WebView stopped and the session cannot resume.'),
       [fail]
     )
-    // Rebuilt only when the session origin changes, not on every render.
-    const sessionOrigin = session?.origin
-    const documentStartScript = useMemo(
-      () => (sessionOrigin ? buildDocumentStartScript(sdkVersion, sessionOrigin) : undefined),
-      [sessionOrigin]
-    )
-
     if (!session) {
       return null
     }
@@ -475,7 +560,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
                 originWhitelist={['*']}
                 javaScriptEnabled
                 domStorageEnabled
-                injectedJavaScriptBeforeContentLoaded={documentStartScript}
+                injectedJavaScriptBeforeContentLoaded={session.bridgeScript}
                 injectedJavaScriptBeforeContentLoadedForMainFrameOnly
                 setSupportMultipleWindows
                 javaScriptCanOpenWindowsAutomatically
