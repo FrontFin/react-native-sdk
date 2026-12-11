@@ -891,6 +891,17 @@ describe('LinkModal: every document must prove it is Link', () => {
       expect(screen.getByTestId('meshpay-link-shield')).toBeTruthy()
     })
 
+    it("counts Link's reply when the foreign page's load finish comes late", () => {
+      setup()
+      postFromLink({ type: 'loaded' })
+      startAt('https://attacker.example/')
+      startAt(LINK_PAGE)
+      const check = lastCheckId()
+      loadAt('https://attacker.example/')
+      alive(check)
+      expect(screen.queryByTestId('meshpay-link-shield')).toBeNull()
+    })
+
     it('does not inject the bridge script into a page outside Link', () => {
       setup()
       postFromLink({ type: 'loaded' })

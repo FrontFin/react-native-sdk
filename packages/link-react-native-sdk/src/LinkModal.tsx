@@ -507,7 +507,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
         // document is still loading. That page would answer, and the answer would
         // cancel the close timer for a document that may never load Link. The new
         // document's own `onLoad` checks it.
-        if (event.nativeEvent.loading) {
+        if (event.nativeEvent.loading || !isFromLinkOrigin(event.nativeEvent.url, current.origin)) {
           return
         }
         injectBridge(current, event.nativeEvent.url, ++checkIdRef.current)
