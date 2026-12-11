@@ -460,21 +460,24 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
     const cancel = useCallback(() => finish({ kind: 'exit', status: 'canceled' }), [finish])
 
     // Android back. While a foreign document is being sent back, a further `goBack`
-    // would skip past Link, so close with the grace timer instead. Before Link has
-    // loaded, or on a failed page, nothing can answer a close request: close at once.
-    // On a loaded Link, go back in history first, then ask Link to close with no
-    // force-close timer, so its exit prompt can stay open. A second Back within
-    // BACK_EXIT_WINDOW_MS closes at once. During a host close, Back is ignored: Link's
-    // own `close` (which may report success) or the grace timer ends it.
+    // would skip past Link, so close with the grace timer. Before Link has loaded,
+    // or on a failed page, nothing can answer a close request: close at once.
+    // During a host close, Back is ignored: Link's `close` or the grace timer ends it.
+    // Otherwise go back in history first. A later Link document that has not
+    // confirmed yet gets a close request with the grace timer. A live Link gets one
+    // with no timer, so its exit prompt can stay open; a second Back within
+    // BACK_EXIT_WINDOW_MS closes at once.
     const onRequestClose = useCallback(() => {
       if (ejectStepsRef.current !== 0) {
         requestClose()
-      } else if (!liveRef.current || navigationFailedRef.current) {
+      } else if (!loadedRef.current || navigationFailedRef.current) {
         cancel()
       } else if (closingRef.current) {
         return
       } else if (canGoBackRef.current) {
         webViewRef.current?.goBack()
+      } else if (!liveRef.current) {
+        requestClose()
       } else {
         const last = lastBackCloseRequestAtRef.current
         if (last !== null && Date.now() - last < BACK_EXIT_WINDOW_MS) {

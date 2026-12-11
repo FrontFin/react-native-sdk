@@ -716,6 +716,33 @@ describe('LinkModal – Android back', () => {
     expect(onExit).toHaveBeenCalledWith({ status: 'success' })
   })
 
+  // A later Link document (e.g. an OAuth return) starts: no `alive` reply yet.
+  const startLaterLinkDocument = (canGoBack: boolean) =>
+    act(() => {
+      webView().props.onLoadStart?.({ nativeEvent: { url: `${LINK_PAGE}callback`, canGoBack } })
+      webView().props.onNavigationStateChange?.({ url: `${LINK_PAGE}callback`, canGoBack })
+    })
+
+  it('while a later Link document loads, Back goes back in history', () => {
+    const { onExit } = setup()
+    postFromLink({ type: 'loaded' })
+    startLaterLinkDocument(true)
+    pressBack()
+    expect(webView().goBack).toHaveBeenCalledTimes(1)
+    expect(onExit).not.toHaveBeenCalled()
+  })
+
+  it('while a later Link document loads with no history, Back asks Link to close', () => {
+    const { onExit } = setup()
+    postFromLink({ type: 'loaded' })
+    startLaterLinkDocument(false)
+    pressBack()
+    expect(webView().injectJavaScript).toHaveBeenCalledWith(CLOSE_REQUESTED)
+    expect(onExit).not.toHaveBeenCalled()
+    act(() => jest.advanceTimersByTime(CLOSE_GRACE_MS))
+    expect(onExit).toHaveBeenCalledWith({ status: 'canceled' })
+  })
+
   it('before Link loads, one Back closes at once', () => {
     const { onExit } = setup()
     pressBack()
@@ -982,16 +1009,6 @@ describe('LinkModal: every document must prove it is Link', () => {
       wait(LINK_LOAD_TIMEOUT_MS * 2)
       expect(onError).not.toHaveBeenCalled()
       expect(closeButton()).toBeTruthy()
-    })
-
-    it('closes at once on Back while the document is not proven', () => {
-      const { onExit } = setup()
-      postFromLink({ type: 'loaded' })
-      startAt(PDF)
-      act(() => {
-        screen.UNSAFE_getByType(ReactNative.Modal).props.onRequestClose()
-      })
-      expect(onExit).toHaveBeenCalledWith({ status: 'canceled' })
     })
   })
 })
