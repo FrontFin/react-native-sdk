@@ -78,9 +78,10 @@ function setup(overrides: Partial<LinkModalProps> = {}) {
 // What Link's `postMessage` becomes after the SDK's bridge wrapper: the nonce envelope.
 const wrap = (data: string, nonce = NONCE) => `meshpay-bridge:${nonce}:${data}`
 
-function postRaw(data: string, url: string | undefined = LINK_PAGE) {
+// `null` sends an event with no url (a default would replace `undefined`).
+function postRaw(data: string, url: string | null = LINK_PAGE) {
   act(() => {
-    webView().props.onMessage?.({ nativeEvent: { data, url } })
+    webView().props.onMessage?.({ nativeEvent: { data, url: url ?? undefined } })
   })
 }
 
@@ -787,7 +788,7 @@ describe('LinkModal: forged bridge messages', () => {
   it.each([
     ['the full Link URL', FULL_URL],
     ['the bare origin', 'https://link.meshpay.com'],
-    ['no url', undefined]
+    ['no url', null]
   ])('rejects a message without the nonce, event url: %s', (_label, url) => {
     const { onExit } = setup()
     postRaw(FORGED_CLOSE, url)
