@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { createRef } from 'react'
 import * as ReactNative from 'react-native'
 import { Linking, Platform } from 'react-native'
-import { buildDocumentStartScript } from './bridge'
+import { buildDocumentStartScript, buildLivenessCheckScript } from './bridge'
 import {
   BACK_EXIT_WINDOW_MS,
   BACKGROUND_COLORS,
@@ -15,6 +15,9 @@ import {
 import { LinkModal } from './LinkModal'
 import type { LinkModalHandle, LinkModalProps } from './types'
 import { sdkVersion } from './version'
+
+const NONCE = 'testnonce'
+jest.mock('./bridge', () => ({ ...jest.requireActual('./bridge'), createNonce: () => 'testnonce' }))
 
 jest.mock('react-native-webview', () => {
   const React = require('react')
@@ -72,12 +75,18 @@ function setup(overrides: Partial<LinkModalProps> = {}) {
   return { onExit, onError, ref, rerender, unmount: view.unmount }
 }
 
-function postFromLink(data: unknown, url = LINK_PAGE) {
+// What Link's `postMessage` becomes after the SDK's bridge wrapper: the nonce envelope.
+const wrap = (data: string, nonce = NONCE) => `meshpay-bridge:${nonce}:${data}`
+
+// `null` sends an event with no url (a default would replace `undefined`).
+function postRaw(data: string, url: string | null = LINK_PAGE) {
   act(() => {
-    webView().props.onMessage?.({
-      nativeEvent: { data: typeof data === 'string' ? data : JSON.stringify(data), url }
-    })
+    webView().props.onMessage?.({ nativeEvent: { data, url: url ?? undefined } })
   })
+}
+
+function postFromLink(data: unknown, url = LINK_PAGE) {
+  postRaw(wrap(typeof data === 'string' ? data : JSON.stringify(data)), url)
 }
 
 const isOpen = () => screen.queryByTestId('meshpay-link-webview') !== null
@@ -107,7 +116,7 @@ describe('LinkModal – opening', () => {
       uri: 'https://link.sbx.meshpay.com/?token=tok_123&clientId=cid_456&lng=es'
     })
     expect(webView().props.injectedJavaScriptBeforeContentLoaded).toBe(
-      buildDocumentStartScript(sdkVersion, 'https://link.sbx.meshpay.com')
+      buildDocumentStartScript(sdkVersion, 'https://link.sbx.meshpay.com', NONCE)
     )
     expect(webView().props.originWhitelist).toEqual(['*'])
     // incognito wipes the host app's cookies on Android and Link's storage on iOS.
@@ -303,7 +312,7 @@ describe('LinkModal – load errors', () => {
     }
   )
 
-  it('keeps the native close on a same-origin error page until the next navigation', () => {
+  it('keeps the native close on a same-origin error page until Link loads again', () => {
     setup()
     postFromLink({ type: 'loaded' })
     // The native order for a failed navigation: start, HTTP error, then finish.
@@ -317,6 +326,9 @@ describe('LinkModal – load errors', () => {
       webView().props.onLoadStart?.({ nativeEvent: { url: LINK_PAGE } })
       webView().props.onNavigationStateChange?.({ url: LINK_PAGE, canGoBack: false })
     })
+    // The new document has not proven it is Link yet.
+    expect(screen.getByTestId('meshpay-link-close')).toBeTruthy()
+    postFromLink({ type: 'loaded' })
     expect(screen.queryByTestId('meshpay-link-close')).toBeNull()
   })
 })
@@ -705,6 +717,33 @@ describe('LinkModal – Android back', () => {
     expect(onExit).toHaveBeenCalledWith({ status: 'success' })
   })
 
+  // A later Link document (e.g. an OAuth return) starts: no `alive` reply yet.
+  const startLaterLinkDocument = (canGoBack: boolean) =>
+    act(() => {
+      webView().props.onLoadStart?.({ nativeEvent: { url: `${LINK_PAGE}callback`, canGoBack } })
+      webView().props.onNavigationStateChange?.({ url: `${LINK_PAGE}callback`, canGoBack })
+    })
+
+  it('while a later Link document loads, Back goes back in history', () => {
+    const { onExit } = setup()
+    postFromLink({ type: 'loaded' })
+    startLaterLinkDocument(true)
+    pressBack()
+    expect(webView().goBack).toHaveBeenCalledTimes(1)
+    expect(onExit).not.toHaveBeenCalled()
+  })
+
+  it('while a later Link document loads with no history, Back asks Link to close', () => {
+    const { onExit } = setup()
+    postFromLink({ type: 'loaded' })
+    startLaterLinkDocument(false)
+    pressBack()
+    expect(webView().injectJavaScript).toHaveBeenCalledWith(CLOSE_REQUESTED)
+    expect(onExit).not.toHaveBeenCalled()
+    act(() => jest.advanceTimersByTime(CLOSE_GRACE_MS))
+    expect(onExit).toHaveBeenCalledWith({ status: 'canceled' })
+  })
+
   it('before Link loads, one Back closes at once', () => {
     const { onExit } = setup()
     pressBack()
@@ -739,5 +778,249 @@ describe('LinkModal – Android back', () => {
     act(() => ref.current?.close())
     act(() => jest.advanceTimersByTime(CLOSE_GRACE_MS))
     expect(onExit).toHaveBeenCalledWith({ status: 'canceled' })
+  })
+})
+
+describe('LinkModal: forged bridge messages', () => {
+  const FULL_URL = `${LINK_PAGE}?token=tok_123&clientId=cid_456`
+  const FORGED_CLOSE = '{"type":"close","payload":{"status":"success"}}'
+
+  it.each([
+    ['the full Link URL', FULL_URL],
+    ['the bare origin', 'https://link.meshpay.com'],
+    ['no url', null]
+  ])('rejects a message without the nonce, event url: %s', (_label, url) => {
+    const { onExit } = setup()
+    postRaw(FORGED_CLOSE, url)
+    postRaw('{"type":"loaded"}', url)
+    expect(onExit).not.toHaveBeenCalled()
+    // `loaded` was not taken either: the native close still shows after its delay.
+    act(() => jest.advanceTimersByTime(CLOSE_BUTTON_DELAY_MS))
+    expect(screen.getByTestId('meshpay-link-close')).toBeTruthy()
+  })
+
+  it('rejects a message with the wrong nonce', () => {
+    const { onExit } = setup()
+    postRaw(wrap(FORGED_CLOSE, 'guess'))
+    expect(onExit).not.toHaveBeenCalled()
+  })
+
+  it('rejects a message that carries the nonce from a non-Link url', () => {
+    const { onExit } = setup()
+    postRaw(wrap(FORGED_CLOSE), 'https://evil.example/')
+    expect(onExit).not.toHaveBeenCalled()
+  })
+
+  it('accepts the same message through the wrapper', () => {
+    const { onExit } = setup()
+    postRaw(wrap(FORGED_CLOSE))
+    expect(onExit).toHaveBeenCalledWith({ status: 'success' })
+  })
+})
+
+describe('LinkModal: every document must prove it is Link', () => {
+  const OTHER = `${LINK_PAGE}other`
+  const PDF = `${LINK_PAGE}terms.pdf`
+  const closeButton = () => screen.queryByTestId('meshpay-link-close')
+  const startAt = (url: string) =>
+    act(() => {
+      webView().props.onLoadStart?.({ nativeEvent: { url, canGoBack: true } })
+    })
+  const loadAt = (url: string, loading = false) =>
+    act(() => {
+      webView().props.onLoad?.({ nativeEvent: { url, canGoBack: true, loading } })
+    })
+  const navState = (url: string) =>
+    act(() => {
+      webView().props.onNavigationStateChange?.({ url, canGoBack: true })
+    })
+  const injected = () => webView().injectJavaScript.mock.calls.map(([script]) => String(script))
+  const lastCheckId = () => {
+    const ids = injected().flatMap(script => [...script.matchAll(/meshAliveCheck\((\d+)\)/g)])
+    return Number(ids.at(-1)?.[1])
+  }
+  const alive = (id: number) => postFromLink({ type: 'alive', id })
+  const wait = (ms: number) => act(() => jest.advanceTimersByTime(ms))
+
+  describe('on Android', () => {
+    beforeEach(() => {
+      jest.replaceProperty(Platform, 'OS', 'android')
+    })
+
+    it('runs the install script again and checks the document at load start', () => {
+      const { onExit } = setup()
+      postFromLink({ type: 'loaded' })
+      webView().injectJavaScript.mockClear()
+      startAt(OTHER)
+      const bridge = webView().props.injectedJavaScriptBeforeContentLoaded as unknown as string
+      expect(webView().injectJavaScript).toHaveBeenCalledWith(
+        bridge + buildLivenessCheckScript(lastCheckId())
+      )
+      expect(onExit).not.toHaveBeenCalled()
+    })
+
+    it('keeps the close hidden on a same-document change that answers at once', () => {
+      setup()
+      postFromLink({ type: 'loaded' })
+      startAt(OTHER)
+      alive(lastCheckId())
+      navState(OTHER)
+      wait(CLOSE_BUTTON_DELAY_MS * 2)
+      expect(closeButton()).toBeNull()
+    })
+
+    it('shows the native close for a document that cannot answer, and keeps it', () => {
+      setup()
+      postFromLink({ type: 'loaded' })
+      startAt(PDF)
+      wait(CLOSE_BUTTON_DELAY_MS - 1)
+      expect(closeButton()).toBeNull()
+      wait(1)
+      expect(closeButton()).toBeTruthy()
+      navState(PDF)
+      expect(closeButton()).toBeTruthy()
+    })
+
+    it('ignores a late reply while a foreign page is being sent back', () => {
+      setup()
+      postFromLink({ type: 'loaded' })
+      startAt(OTHER)
+      const early = lastCheckId()
+      startAt('https://attacker.example/')
+      expect(screen.getByTestId('meshpay-link-shield')).toBeTruthy()
+      alive(early)
+      expect(screen.getByTestId('meshpay-link-shield')).toBeTruthy()
+    })
+
+    it("counts Link's reply when the foreign page's load finish comes late", () => {
+      setup()
+      postFromLink({ type: 'loaded' })
+      startAt('https://attacker.example/')
+      startAt(LINK_PAGE)
+      const check = lastCheckId()
+      loadAt('https://attacker.example/')
+      alive(check)
+      expect(screen.queryByTestId('meshpay-link-shield')).toBeNull()
+    })
+
+    it('does not inject the bridge script into a page outside Link', () => {
+      setup()
+      postFromLink({ type: 'loaded' })
+      webView().injectJavaScript.mockClear()
+      startAt('about:blank')
+      loadAt('about:blank')
+      loadAt('https://attacker.example/')
+      expect(webView().injectJavaScript).not.toHaveBeenCalled()
+    })
+
+    it('ignores a reply to an older check', () => {
+      setup()
+      postFromLink({ type: 'loaded' })
+      startAt(OTHER)
+      const stale = lastCheckId()
+      startAt(PDF)
+      alive(stale)
+      wait(CLOSE_BUTTON_DELAY_MS)
+      expect(closeButton()).toBeTruthy()
+    })
+  })
+
+  describe('on iOS', () => {
+    beforeEach(() => {
+      jest.replaceProperty(Platform, 'OS', 'ios')
+    })
+
+    it('does not check at load start, which runs before the document commits', () => {
+      setup()
+      postFromLink({ type: 'loaded' })
+      webView().injectJavaScript.mockClear()
+      startAt(PDF)
+      expect(injected().some(script => script.includes('meshAliveCheck('))).toBe(false)
+    })
+
+    it('ignores the old document answering, then shows the close for a PDF', () => {
+      setup()
+      postFromLink({ type: 'loaded' })
+      loadAt(LINK_PAGE)
+      const oldDocumentCheck = lastCheckId()
+      startAt(PDF)
+      alive(oldDocumentCheck)
+      loadAt(PDF)
+      navState(PDF)
+      wait(CLOSE_BUTTON_DELAY_MS)
+      expect(closeButton()).toBeTruthy()
+      navState(PDF)
+      expect(closeButton()).toBeTruthy()
+    })
+
+    it('does not check on a history change reported while a new document is loading', () => {
+      setup()
+      postFromLink({ type: 'loaded' })
+      loadAt(LINK_PAGE)
+      startAt(PDF)
+      webView().injectJavaScript.mockClear()
+      loadAt(LINK_PAGE, true)
+      expect(injected().some(script => script.includes('meshAliveCheck('))).toBe(false)
+      // Whatever the old page answers, the close still shows for the PDF.
+      alive(lastCheckId())
+      loadAt(PDF)
+      wait(CLOSE_BUTTON_DELAY_MS)
+      expect(closeButton()).toBeTruthy()
+    })
+
+    it('keeps the close hidden when the new document answers after the commit', () => {
+      setup()
+      postFromLink({ type: 'loaded' })
+      startAt(OTHER)
+      loadAt(OTHER)
+      alive(lastCheckId())
+      wait(CLOSE_BUTTON_DELAY_MS * 2)
+      expect(closeButton()).toBeNull()
+    })
+
+    it('does not arm for a pushState, which only reports a finished load', () => {
+      setup()
+      postFromLink({ type: 'loaded' })
+      loadAt(OTHER)
+      wait(CLOSE_BUTTON_DELAY_MS * 2)
+      expect(closeButton()).toBeNull()
+    })
+
+    it('does not arm for a fragment-only change', () => {
+      setup()
+      postFromLink({ type: 'loaded' })
+      loadAt(OTHER)
+      startAt(`${OTHER}#section`)
+      wait(CLOSE_BUTTON_DELAY_MS * 2)
+      expect(closeButton()).toBeNull()
+    })
+
+    it('arms for a reload of the same URL', () => {
+      setup()
+      postFromLink({ type: 'loaded' })
+      loadAt(OTHER)
+      startAt(OTHER)
+      wait(CLOSE_BUTTON_DELAY_MS)
+      expect(closeButton()).toBeTruthy()
+    })
+
+    it('hides the close again once the new Link document reports loaded', () => {
+      setup()
+      postFromLink({ type: 'loaded' })
+      startAt(OTHER)
+      wait(CLOSE_BUTTON_DELAY_MS)
+      expect(closeButton()).toBeTruthy()
+      postFromLink({ type: 'loaded' })
+      expect(closeButton()).toBeNull()
+    })
+
+    it('does not arm the load timeout again for a later document', () => {
+      const { onError } = setup()
+      postFromLink({ type: 'loaded' })
+      startAt(PDF)
+      wait(LINK_LOAD_TIMEOUT_MS * 2)
+      expect(onError).not.toHaveBeenCalled()
+      expect(closeButton()).toBeTruthy()
+    })
   })
 })
