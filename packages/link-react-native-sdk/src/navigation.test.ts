@@ -142,10 +142,10 @@ describe('isFragmentNavigation', () => {
   it('is true only when the URL differs by its fragment', () => {
     expect(isFragmentNavigation('https://a.example/x#b', 'https://a.example/x')).toBe(true)
     expect(isFragmentNavigation('https://a.example/x#b', 'https://a.example/x#c')).toBe(true)
-    expect(isFragmentNavigation('https://a.example/x', 'https://a.example/x#c')).toBe(true)
   })
 
-  it('is false for a reload, a new path, a new query or no previous URL', () => {
+  it('is false for a reload, a dropped fragment, a new path, a new query or no previous URL', () => {
+    expect(isFragmentNavigation('https://a.example/x', 'https://a.example/x#c')).toBe(false)
     expect(isFragmentNavigation('https://a.example/x', 'https://a.example/x')).toBe(false)
     expect(isFragmentNavigation('https://a.example/x#b', 'https://a.example/x#b')).toBe(false)
     expect(isFragmentNavigation('https://a.example/y#b', 'https://a.example/x#b')).toBe(false)
