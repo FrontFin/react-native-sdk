@@ -3,6 +3,9 @@
 # dependency, strict licence and circular dependency audits (`audits`), and the
 # oldest-supported-peers type check and tests.
 # release.yml also calls it (workflow_call) to gate a publish on the same checks.
+# Every job that installs dependencies uploads a `dependencies-<job>` artifact
+# recording the exact tree it installed (SR-16), so a run, and a release, can be
+# checked against a compromised package after the fact.
 name: CI
 
 on:
@@ -71,6 +74,15 @@ jobs:
       # repo needs runs as its own step below.
       - name: Install node modules 📦
         run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # SR-16: the run's record of the workspace tree. `audits` installs the same
+      # lockfile, so only this job records it.
+      - name: Record resolved dependencies 🧾
+        uses: ./.github/actions/record-dependencies
+        with:
+          artifact-name: dependencies-checks
+          pnpm: true
+          command: pnpm list -r --depth Infinity --json > "$RECORD_DIR/pnpm-list.json"
 
       # src/version.ts is generated and gitignored; the root postinstall that
       # normally writes it does not run with --ignore-scripts.
@@ -160,6 +172,36 @@ jobs:
       - name: Generate SDK version file 🏷️
         run: pnpm --filter @meshpayhq/link-react-native-sdk run updateVersion
 
+      # The audit tools' trees resolve outside the lockfile, so fetch them first,
+      # with scripts disabled and without running any of their code, and record
+      # what npm resolved before any of it runs. The audit steps below reuse
+      # these exact installs from the npx cache. /usr/bin/true is an absolute
+      # path so that no `true` bin a fetched package ships can run instead.
+      - name: Fetch audit tools 📥
+        working-directory: ${{ env.SDK_DIRECTORY }}
+        run: |
+          for tool in depcheck@1.4.7 tldrlegal@1.0.11 madge@8.0.0; do
+            npm exec --ignore-scripts -q --yes --package="$tool" -- /usr/bin/true
+          done
+
+      # SR-16: each audit tool's npm lockfile (exact versions and integrity
+      # hashes); `checks` records the workspace tree. Uploaded before the tools
+      # run, so none of their code runs ahead of the upload, which holds the
+      # artifact token.
+      - name: Record resolved dependencies 🧾
+        uses: ./.github/actions/record-dependencies
+        with:
+          artifact-name: dependencies-audits
+          command: |
+            NPX_DIR="$(npm config get cache)/_npx"
+            COUNT=0
+            for dir in "$NPX_DIR"/*/; do
+              TOOL=$(jq -r '.dependencies | keys | join("+")' "$dir/package.json")
+              cp "$dir/package-lock.json" "$RECORD_DIR/${TOOL}.package-lock.json"
+              COUNT=$((COUNT + 1))
+            done
+            [[ "$COUNT" -eq 3 ]] || { echo "::error::Expected 3 audit tool installs in ${NPX_DIR}, found ${COUNT}."; exit 1; }
+
       - name: Check for unused dependencies 🔍
         working-directory: ${{ env.SDK_DIRECTORY }}
         # depcheck exits non-zero when it finds unused dependencies or fails to run.
@@ -176,6 +218,13 @@ jobs:
       - name: Check for circular dependencies ♻️
         working-directory: ${{ env.SDK_DIRECTORY }}
         run: npm exec --ignore-scripts -q --yes -- madge@8.0.0 --circular --no-spinner --extensions ts,tsx src/
+
+      # The recorded installs are only the full story if the audits reused them:
+      # a re-resolve (a changed version above, say) would add another npx install.
+      - name: Check audits used the recorded tools 🧾
+        run: |
+          COUNT=$(find "$(npm config get cache)/_npx" -mindepth 1 -maxdepth 1 -type d | wc -l)
+          [[ "$COUNT" -eq 3 ]] || { echo "::error::The audits installed tools beyond the 3 recorded (found ${COUNT}); keep the versions in 'Fetch audit tools' in step with the audit steps."; exit 1; }
 
   # The peer ranges promise React 18.3 / React Native 0.76, but the workspace
   # develops on the latest. This job runs the same type check and unit tests
@@ -207,6 +256,16 @@ jobs:
 
       - name: Install oldest supported peers 📦
         run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # SR-16: the resolved tree. npm ls exits non-zero on tree problems such as
+      # unmet peers but still writes the JSON, which the action checks parses:
+      # this step records the tree, it does not judge it.
+      - name: Record resolved dependencies 🧾
+        uses: ./.github/actions/record-dependencies
+        with:
+          artifact-name: dependencies-oldest-supported-peers
+          working-directory: compat/oldest
+          command: npm ls --all --json > "$RECORD_DIR/npm-ls.json" || true
 
       - name: Run type check 🩺
         run: npm run typecheck
