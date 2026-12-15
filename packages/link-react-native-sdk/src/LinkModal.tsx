@@ -522,15 +522,20 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
         if (!current) {
           return
         }
-        lastUrlRef.current = event.nativeEvent.url
-        if (isFromLinkOrigin(event.nativeEvent.url, current.origin)) {
+        const onLinkOrigin = isFromLinkOrigin(event.nativeEvent.url, current.origin)
+        // A foreign finish that arrives late, while that page is sent back, must
+        // not replace the Link page the hand-off gate relies on.
+        if (onLinkOrigin || ejectStepsRef.current === 0) {
+          lastUrlRef.current = event.nativeEvent.url
+        }
+        if (onLinkOrigin) {
           clearTimeout(loadTimerRef.current)
         }
         // iOS also reports `onLoad` for the old page's history changes while a new
         // document is still loading. That page would answer, and the answer would
         // cancel the close timer for a document that may never load Link. The new
         // document's own `onLoad` checks it.
-        if (event.nativeEvent.loading || !isFromLinkOrigin(event.nativeEvent.url, current.origin)) {
+        if (event.nativeEvent.loading || !onLinkOrigin) {
           return
         }
         injectBridge(current, event.nativeEvent.url, ++checkIdRef.current)

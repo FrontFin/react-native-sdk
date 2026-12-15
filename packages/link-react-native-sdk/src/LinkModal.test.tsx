@@ -1034,6 +1034,15 @@ describe('LinkModal: every document must prove it is Link', () => {
       loadAt('https://attacker.example/')
       alive(check)
       expect(screen.queryByTestId('meshpay-link-shield')).toBeNull()
+      postFromLink({ type: 'loaded' })
+      // The late foreign load must not leave Link's page looking foreign.
+      const wallet = 'metamask://wc?uri=abc'
+      expect(navigate(wallet)).toBe(false)
+      expect(Linking.openURL).toHaveBeenCalledTimes(1)
+      wait(EXTERNAL_OPEN_INTERVAL_MS)
+      openWindow(wallet)
+      expect(Linking.openURL).toHaveBeenCalledTimes(2)
+      expect(Linking.openURL).toHaveBeenLastCalledWith(wallet)
     })
 
     it('does not inject the bridge script into a page outside Link', () => {
