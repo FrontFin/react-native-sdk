@@ -4,6 +4,14 @@ All notable changes to the Mesh React Native SDK are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Security
+- Accept `close` and `loaded` only from Link's main page.
+
+### Fixed
+- Show the native close button when a later page never loads Link.
+
 ## 1.0.1
 
 ### Fixed
