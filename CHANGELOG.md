@@ -8,6 +8,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Security
 - Accept `close` and `loaded` only from Link's main page.
+- `intent:` URLs open only their `https` fallback page. With no valid fallback they are blocked.
+- Link opens another app or the browser only while a session is open and Link's own page is on screen.
+- Link opens at most one app or browser per second.
+- `tel:`, `sms:`, `facetime:`, `mailto:` and `itms-services:` (enterprise app install) links are blocked.
 
 ### Fixed
 - Show the native close button when a later page never loads Link.

@@ -3,15 +3,16 @@ import { getOrigin, getScheme, isAllowedAboutPage, isFromLinkOrigin } from './or
 export type NavigationDecision =
   | { action: 'load' }
   | { action: 'block' }
-  /** Hand `url` to the OS (wallet app, exchange app or browser). When opening it
-   *  fails and `fallbackUrl` is set, open that instead. */
-  | { action: 'open-external'; url: string; fallbackUrl?: string }
+  /** Hand `url` to the OS (wallet app, exchange app or browser). */
+  | { action: 'open-external'; url: string }
 
 /**
  * Schemes never loaded or handed to the OS from web content. `javascript:` and
  * `data:` execute in whatever context receives them; `file:` and `content:`
  * reach local storage; `android-app:` addresses an arbitrary component;
- * `blob:` is meaningless outside the page; `http:` is cleartext.
+ * `blob:` is meaningless outside the page; `http:` is cleartext. `itms-services`
+ * installs enterprise apps; `tel`, `sms`, `facetime` and `mailto` start calls,
+ * texts and emails. Link never sends them.
  */
 const BLOCKED_SCHEMES = new Set([
   'javascript',
@@ -20,24 +21,30 @@ const BLOCKED_SCHEMES = new Set([
   'content',
   'android-app',
   'blob',
-  'http'
+  'http',
+  'itms-services',
+  'tel',
+  'sms',
+  'facetime',
+  'mailto'
 ])
 
 const LOAD: NavigationDecision = { action: 'load' }
 const BLOCK: NavigationDecision = { action: 'block' }
 
 /**
- * Where a WebView navigation request goes (solution design §2.6, vectors N1–N9).
+ * Where a WebView navigation request goes (solution design §2.6, vectors N1 to N8, N10 to N12).
  *
  * - The session's own Link origin loads in the WebView; any other `https` page in
  *   the main frame (OAuth, on-ramp, exchange handoff) opens externally, so
  *   universal links and App Links can reach the wallet or exchange app.
- * - Subframes may load any `https` page (captcha, payment iframes). On Android,
+ * - Subframes may load any `https` page (captcha, payment iframes) and the allowed
+ *   `about:` pages. Nothing else loads or opens from a subframe. On Android,
  *   react-native-webview always reports `isTopFrame: true` and drops
  *   `isForMainFrame`, so a navigation inside an iframe (a click, some redirects)
  *   is treated as main-frame and opens externally. An iframe's initial load never
  *   reaches this callback on Android, so captcha and payment iframes still load.
- * - Custom schemes (wallet deep links) go to the OS.
+ * - Custom schemes (wallet deep links) go to the OS, from the top frame only.
  */
 export function decideNavigation(
   url: string,
@@ -57,7 +64,8 @@ export function decideNavigation(
     }
     return { action: 'open-external', url }
   }
-  return externalAppDecision(url, scheme)
+  // Only the top frame may start another app.
+  return isTopFrame ? externalAppDecision(url, scheme) : BLOCK
 }
 
 /**
@@ -117,42 +125,25 @@ function externalAppDecision(url: string, scheme: string): NavigationDecision {
 }
 
 /**
- * Android `intent://` URL → the plain deep link it describes, plus its
- * `browser_fallback_url`. Only the scheme, path and an `https` fallback are used;
- * `package`, `component` and extras are ignored, so a crafted URL cannot address
- * an arbitrary app component.
+ * Android `intent://` URL: only its `https` `S.browser_fallback_url` is opened,
+ * or the URL is blocked when it has none. The intent's own scheme, package,
+ * component, selector and extras are ignored: the named package may be absent,
+ * and then another app could claim the scheme.
  *
- * `intent://wc?uri=x#Intent;scheme=metamask;package=io.metamask;end`
- * → `metamask://wc?uri=x`
+ * `intent://wc#Intent;scheme=metamask;S.browser_fallback_url=https%3A%2F%2Fa.example;end`
+ * opens `https://a.example`
  */
 function intentDecision(url: string): NavigationDecision {
   const fragmentIndex = url.indexOf('#Intent;')
   if (fragmentIndex === -1) {
     return BLOCK
   }
-  const target = url.slice('intent://'.length, fragmentIndex)
-  const fields = new Map<string, string>()
-  for (const part of url.slice(fragmentIndex + '#Intent;'.length).split(';')) {
-    const separator = part.indexOf('=')
-    if (separator > 0) {
-      fields.set(part.slice(0, separator), part.slice(separator + 1))
-    }
-  }
-
-  const fallbackUrl = decodeFallback(fields.get('S.browser_fallback_url'))
-  const scheme = fields.get('scheme')?.toLowerCase()
-  const launchable =
-    scheme !== undefined &&
-    /^[a-z][a-z0-9+.-]*$/.test(scheme) &&
-    !BLOCKED_SCHEMES.has(scheme) &&
-    scheme !== 'intent' &&
-    scheme !== 'about'
-
-  if (launchable) {
-    return fallbackUrl
-      ? { action: 'open-external', url: `${scheme}://${target}`, fallbackUrl }
-      : { action: 'open-external', url: `${scheme}://${target}` }
-  }
+  const key = 'S.browser_fallback_url='
+  const field = url
+    .slice(fragmentIndex + '#Intent;'.length)
+    .split(';')
+    .find(part => part.startsWith(key))
+  const fallbackUrl = decodeFallback(field?.slice(key.length))
   return fallbackUrl ? { action: 'open-external', url: fallbackUrl } : BLOCK
 }
 

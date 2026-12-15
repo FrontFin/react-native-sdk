@@ -8,6 +8,7 @@ import {
   BACKGROUND_COLORS,
   CLOSE_BUTTON_DELAY_MS,
   CLOSE_GRACE_MS,
+  EXTERNAL_OPEN_INTERVAL_MS,
   LINK_LOAD_TIMEOUT_MS,
   LOADER_DELAY_MS,
   MAX_EJECT_STEPS
@@ -90,6 +91,20 @@ function postFromLink(data: unknown, url = LINK_PAGE) {
 }
 
 const isOpen = () => screen.queryByTestId('meshpay-link-webview') !== null
+
+const navigate = (url: string, isTopFrame = true) =>
+  webView().props.onShouldStartLoadWithRequest?.({ url, isTopFrame })
+
+// Lets the modal see the page that is on screen, as the WebView does.
+const startAt = (url: string, canGoBack = false) =>
+  act(() => {
+    webView().props.onLoadStart?.({ nativeEvent: { url, canGoBack } })
+  })
+
+const openWindow = (targetUrl: string) =>
+  act(() => {
+    webView().props.onOpenWindow?.({ nativeEvent: { targetUrl } })
+  })
 
 beforeEach(() => {
   jest.useFakeTimers()
@@ -426,8 +441,7 @@ describe('LinkModal – host-initiated close', () => {
 })
 
 describe('LinkModal – navigation', () => {
-  const navigate = (url: string, isTopFrame = true) =>
-    webView().props.onShouldStartLoadWithRequest?.({ url, isTopFrame })
+  const waitOutRateLimit = () => act(() => jest.advanceTimersByTime(EXTERNAL_OPEN_INTERVAL_MS))
 
   it('loads the Link origin and subframes in the WebView', () => {
     setup()
@@ -436,15 +450,25 @@ describe('LinkModal – navigation', () => {
     expect(Linking.openURL).not.toHaveBeenCalled()
   })
 
+  it('blocks custom schemes from subframes without opening anything', () => {
+    setup()
+    startAt(LINK_PAGE)
+    expect(navigate('metamask://wc?uri=1', false)).toBe(false)
+    expect(Linking.openURL).not.toHaveBeenCalled()
+  })
+
   it('opens a cross-origin iframe navigation externally on Android, where every request is top-frame', () => {
     setup()
+    startAt(LINK_PAGE)
     expect(navigate('https://newassets.hcaptcha.com/challenge', true)).toBe(false)
     expect(Linking.openURL).toHaveBeenCalledWith('https://newassets.hcaptcha.com/challenge')
   })
 
   it('hands other pages and wallet links to the OS', () => {
     setup()
+    startAt(LINK_PAGE)
     expect(navigate('https://www.coinbase.com/oauth')).toBe(false)
+    waitOutRateLimit()
     expect(navigate('metamask://wc?uri=1')).toBe(false)
     expect(Linking.openURL).toHaveBeenCalledWith('https://www.coinbase.com/oauth')
     expect(Linking.openURL).toHaveBeenCalledWith('metamask://wc?uri=1')
@@ -452,40 +476,149 @@ describe('LinkModal – navigation', () => {
 
   it('blocks unsafe schemes without opening anything', () => {
     setup()
+    startAt(LINK_PAGE)
     expect(navigate('javascript:alert(1)')).toBe(false)
     expect(Linking.openURL).not.toHaveBeenCalled()
   })
 
-  it('falls back to browser_fallback_url when the wallet is not installed', async () => {
-    jest.mocked(Linking.openURL).mockRejectedValueOnce(new Error('no app'))
+  it('opens only the https fallback of an intent URL', () => {
     setup()
-    navigate(
-      'intent://wc#Intent;scheme=metamask;S.browser_fallback_url=https%3A%2F%2Fmetamask.app.link%2Fwc;end'
-    )
-    await act(async () => {})
-    expect(Linking.openURL).toHaveBeenNthCalledWith(1, 'metamask://wc')
-    expect(Linking.openURL).toHaveBeenNthCalledWith(2, 'https://metamask.app.link/wc')
+    startAt(LINK_PAGE)
+    expect(
+      navigate(
+        'intent://wc#Intent;scheme=metamask;S.browser_fallback_url=https%3A%2F%2Fmetamask.app.link%2Fwc;end'
+      )
+    ).toBe(false)
+    expect(Linking.openURL).toHaveBeenCalledTimes(1)
+    expect(Linking.openURL).toHaveBeenCalledWith('https://metamask.app.link/wc')
   })
 
-  it('swallows a failed open with no fallback', async () => {
+  it('swallows a failed open', async () => {
     jest.mocked(Linking.openURL).mockRejectedValue(new Error('no app'))
     setup()
-    navigate(
-      'intent://wc#Intent;scheme=metamask;S.browser_fallback_url=https%3A%2F%2Fmetamask.app.link%2Fwc;end'
-    )
+    startAt(LINK_PAGE)
+    navigate('metamask://wc')
+    waitOutRateLimit()
     navigate('trust://open')
     await act(async () => {})
-    expect(Linking.openURL).toHaveBeenCalledTimes(3)
+    expect(Linking.openURL).toHaveBeenCalledTimes(2)
   })
 
   it('opens new windows externally', () => {
     setup()
-    act(() => {
-      webView().props.onOpenWindow?.({ nativeEvent: { targetUrl: 'https://pay.example/checkout' } })
-      webView().props.onOpenWindow?.({ nativeEvent: { targetUrl: 'javascript:void(0)' } })
-    })
+    startAt(LINK_PAGE)
+    openWindow('https://pay.example/checkout')
+    openWindow('javascript:void(0)')
     expect(Linking.openURL).toHaveBeenCalledTimes(1)
     expect(Linking.openURL).toHaveBeenCalledWith('https://pay.example/checkout')
+  })
+
+  it('opens at most one app per rate-limit interval', () => {
+    setup()
+    startAt(LINK_PAGE)
+    navigate('metamask://wc?uri=1')
+    openWindow('https://pay.example/checkout')
+    navigate('trust://open')
+    expect(Linking.openURL).toHaveBeenCalledTimes(1)
+    waitOutRateLimit()
+    navigate('trust://open')
+    expect(Linking.openURL).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('LinkModal, hand-off gate', () => {
+  const WALLET = 'metamask://wc?uri=abc'
+  const FOREIGN = 'https://attacker.example/login'
+
+  // The gate decides the open, not the load: the request is still not loaded.
+  const expectNoOpen = () => {
+    expect(navigate(WALLET)).toBe(false)
+    openWindow(WALLET)
+    expect(Linking.openURL).not.toHaveBeenCalled()
+  }
+
+  it('opens a wallet link with no user tap from the Link page', () => {
+    setup()
+    startAt(LINK_PAGE)
+    expect(navigate(WALLET)).toBe(false)
+    expect(Linking.openURL).toHaveBeenCalledTimes(1)
+    expect(Linking.openURL).toHaveBeenCalledWith(WALLET)
+  })
+
+  it('opens a wallet link from a new window with no user tap', () => {
+    setup()
+    startAt(LINK_PAGE)
+    openWindow(WALLET)
+    expect(Linking.openURL).toHaveBeenCalledTimes(1)
+    expect(Linking.openURL).toHaveBeenCalledWith(WALLET)
+  })
+
+  it('opens nothing before any page has started loading', () => {
+    setup()
+    expectNoOpen()
+  })
+
+  it('opens nothing once the session has ended', () => {
+    setup()
+    startAt(LINK_PAGE)
+    const { onShouldStartLoadWithRequest, onOpenWindow } = webView().props
+    postFromLink({ type: 'close', status: 'success' })
+    expect(isOpen()).toBe(false)
+    expect(onShouldStartLoadWithRequest?.({ url: WALLET, isTopFrame: true })).toBe(false)
+    act(() => {
+      onOpenWindow?.({ nativeEvent: { targetUrl: WALLET } })
+    })
+    expect(Linking.openURL).not.toHaveBeenCalled()
+  })
+
+  it('opens nothing after the host asks to close', () => {
+    const { ref } = setup()
+    startAt(LINK_PAGE)
+    act(() => ref.current?.close())
+    expectNoOpen()
+  })
+
+  it('opens nothing after the host hides Link', () => {
+    const { rerender } = setup()
+    startAt(LINK_PAGE)
+    rerender({ visible: false })
+    expectNoOpen()
+  })
+
+  it('opens nothing while a foreign page is being sent back, then again once Link is back', () => {
+    setup()
+    postFromLink({ type: 'loaded' })
+    startAt(FOREIGN, true)
+    expect(webView().goBack).toHaveBeenCalledTimes(1)
+    expectNoOpen()
+    startAt(LINK_PAGE)
+    postFromLink({ type: 'loaded' })
+    expect(navigate(WALLET)).toBe(false)
+    expect(Linking.openURL).toHaveBeenCalledWith(WALLET)
+  })
+
+  it('opens nothing while a step back is pending, even when the page on screen is Link again', () => {
+    setup()
+    postFromLink({ type: 'loaded' })
+    startAt(FOREIGN, true)
+    expect(webView().goBack).toHaveBeenCalledTimes(1)
+    startAt(LINK_PAGE)
+    expectNoOpen()
+    postFromLink({ type: 'loaded' })
+    expect(navigate(WALLET)).toBe(false)
+    expect(Linking.openURL).toHaveBeenCalledWith(WALLET)
+  })
+
+  it('opens nothing while the page on screen is not the Link origin', () => {
+    setup()
+    startAt('about:blank')
+    expectNoOpen()
+  })
+
+  it('does not gate loads', () => {
+    setup()
+    expect(navigate('https://link.meshpay.com/deposit')).toBe(true)
+    expect(navigate('https://newassets.hcaptcha.com/', false)).toBe(true)
   })
 })
 

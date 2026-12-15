@@ -1,5 +1,5 @@
 {
-  "description": "Navigation policy vectors N1–N8 from the MFS SDK solution design (§2.6). Shared across the mobile SDKs; keep in sync. `newWindow: true` means a window.open / target=_blank request.",
+  "description": "Navigation policy vectors N1 to N8, N10 to N12 (N1 to N8 from the MFS SDK solution design §2.6; N10 covers intent URLs, N11 subframes, N12 blocked schemes). Shared across the mobile SDKs; keep in sync. `newWindow: true` means a window.open / target=_blank request.",
   "linkOrigin": "https://link.meshpay.com",
   "vectors": [
     {
@@ -36,11 +36,7 @@
       "id": "N6",
       "url": "intent://wc?uri=abc#Intent;scheme=metamask;package=io.metamask;S.browser_fallback_url=https%3A%2F%2Fmetamask.app.link%2Fwc;end",
       "isTopFrame": true,
-      "expected": {
-        "action": "open-external",
-        "url": "metamask://wc?uri=abc",
-        "fallbackUrl": "https://metamask.app.link/wc"
-      }
+      "expected": { "action": "open-external", "url": "https://metamask.app.link/wc" }
     },
     {
       "id": "N7a",
@@ -78,6 +74,114 @@
       "id": "N8",
       "url": "http://link.meshpay.com/",
       "isTopFrame": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N10a",
+      "url": "intent://wc#Intent;S.browser_fallback_url=https%3A%2F%2Fmetamask.app.link%2Fwc;end",
+      "isTopFrame": true,
+      "expected": { "action": "open-external", "url": "https://metamask.app.link/wc" }
+    },
+    {
+      "id": "N10b",
+      "url": "intent://wc?uri=abc#Intent;scheme=metamask;package=io.metamask;end",
+      "isTopFrame": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N10c",
+      "url": "intent://wc?uri=abc#Intent;scheme=https;end",
+      "isTopFrame": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N10d",
+      "url": "intent://wc#Intent;S.browser_fallback_url=https%3A%2F%2Fmetamask.app.link%40evil.example%2Fwc;end",
+      "isTopFrame": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N10e",
+      "url": "intent://wc#Intent;S.browser_fallback_url=https%3A%2F%2Fmetamask.app.link%5C%40evil.example%2Fwc;end",
+      "isTopFrame": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N10f",
+      "url": "intent://wc#Intent;S.browser_fallback_url=https%3A%2F%2Fmetamask.app.link%20evil.example%2Fwc;end",
+      "isTopFrame": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N11a",
+      "url": "metamask://wc?uri=abc",
+      "isTopFrame": false,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N11b",
+      "url": "intent://wc#Intent;S.browser_fallback_url=https%3A%2F%2Fmetamask.app.link%2Fwc;end",
+      "isTopFrame": false,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12a",
+      "url": "itms-services://?action=download-manifest&url=https://x.example/m.plist",
+      "isTopFrame": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12b",
+      "url": "tel:+15555550100",
+      "isTopFrame": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12c",
+      "url": "sms:+15555550100",
+      "isTopFrame": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12d",
+      "url": "facetime:+15555550100",
+      "isTopFrame": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12e",
+      "url": "mailto:a@example.com",
+      "isTopFrame": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12f",
+      "url": "itms-services://?action=download-manifest&url=https://x.example/m.plist",
+      "newWindow": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12g",
+      "url": "tel:+15555550100",
+      "newWindow": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12h",
+      "url": "sms:+15555550100",
+      "newWindow": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12i",
+      "url": "facetime:+15555550100",
+      "newWindow": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12j",
+      "url": "mailto:a@example.com",
+      "newWindow": true,
       "expected": { "action": "block" }
     }
   ]
