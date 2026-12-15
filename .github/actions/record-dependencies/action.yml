@@ -1,0 +1,62 @@
+# SR-16: records the dependency tree a job installed and uploads it as an
+# artifact, so a run, and the release it gated, can be checked against a
+# compromised package after the fact. Run it straight after the install, before
+# any installed code runs, so nothing installed can alter the record.
+name: Record resolved dependencies
+description: Write the installed dependency tree and toolchain versions to an artifact.
+
+inputs:
+  artifact-name:
+    description: Artifact name, unique within the workflow run.
+    required: true
+  command:
+    description: >-
+      Shell command that writes the record's JSON files into "$RECORD_DIR".
+      It runs in working-directory, and every .json file it writes must parse.
+    required: true
+  working-directory:
+    description: Directory the command runs in.
+    default: .
+  pnpm:
+    description: Also record the pnpm version (the job activated pnpm through Corepack).
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    # The command comes in through env, not ${{ }} interpolation, so the script
+    # text never changes with the input.
+    - name: Record resolved dependencies 🧾
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        COMMAND: ${{ inputs.command }}
+        RECORD_PNPM: ${{ inputs.pnpm }}
+        RECORD_DIR: ${{ runner.temp }}/dependencies-${{ inputs.artifact-name }}
+      run: |
+        mkdir -p "$RECORD_DIR"
+        PNPM_VERSION=""
+        if [[ "$RECORD_PNPM" == "true" ]]; then PNPM_VERSION=$(pnpm --version); fi
+        jq -n --arg node "$(node --version)" --arg npm "$(npm --version)" --arg pnpm "$PNPM_VERSION" \
+          '{node: $node, npm: $npm} + (if $pnpm == "" then {} else {pnpm: $pnpm} end)' > "$RECORD_DIR/toolchain.json"
+
+        eval "$COMMAND"
+
+        COUNT=0
+        while IFS= read -r -d '' file; do
+          jq -e . "$file" > /dev/null || { echo "::error::${file#"$RECORD_DIR"/} is not valid JSON."; exit 1; }
+          COUNT=$((COUNT + 1))
+        done < <(find "$RECORD_DIR" -type f -name '*.json' -print0)
+        [[ "$COUNT" -gt 1 ]] || { echo "::error::The command wrote no record into \$RECORD_DIR."; exit 1; }
+        find "$RECORD_DIR" -type f | sed "s|^$RECORD_DIR/|recorded: |"
+
+    # overwrite lets "Re-run failed jobs" replace the record of an earlier attempt.
+    # 90 days is the longest a public repository keeps artifacts.
+    - name: Upload resolved dependencies 📤
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ runner.temp }}/dependencies-${{ inputs.artifact-name }}
+        if-no-files-found: error
+        retention-days: 90
+        overwrite: true
