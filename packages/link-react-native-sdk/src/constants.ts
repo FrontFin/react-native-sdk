@@ -53,3 +53,9 @@ export const BACKGROUND_COLORS = {
  * entries of its own, so one step back may not reach Link.
  */
 export const MAX_EJECT_STEPS = 10
+
+/**
+ * The shortest time between two hand-offs to the OS from one LinkModal. A page
+ * that fires many opens in a row opens at most one app per interval.
+ */
+export const EXTERNAL_OPEN_INTERVAL_MS = 1000
