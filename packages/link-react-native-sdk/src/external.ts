@@ -11,18 +11,24 @@ type ExternalDecision = Extract<NavigationDecision, { action: 'open-external' }>
  * filtering.
  *
  * A call within `EXTERNAL_OPEN_INTERVAL_MS` of the last open is dropped. A failed
- * open never surfaces as an unhandled rejection.
+ * open frees the slot and never surfaces as an unhandled rejection.
  */
 export function createExternalOpener(): (decision: ExternalDecision) => void {
   let lastOpenAt = Number.NEGATIVE_INFINITY
   return decision => {
     const now = Date.now()
-    if (now - lastOpenAt < EXTERNAL_OPEN_INTERVAL_MS) {
+    // A clock set backwards counts as past the interval.
+    if (now >= lastOpenAt && now - lastOpenAt < EXTERNAL_OPEN_INTERVAL_MS) {
       return
     }
+    const previousOpenAt = lastOpenAt
+    // Set before the call, so a double tap cannot open twice.
     lastOpenAt = now
     Linking.openURL(decision.url).catch(() => {
-      // The user stays on the Link page.
+      // The user stays on the Link page. Free the slot, unless a later open took it.
+      if (lastOpenAt === now) {
+        lastOpenAt = previousOpenAt
+      }
     })
   }
 }

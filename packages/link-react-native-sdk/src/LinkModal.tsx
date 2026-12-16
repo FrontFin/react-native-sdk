@@ -523,12 +523,10 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
           return
         }
         const onLinkOrigin = isFromLinkOrigin(event.nativeEvent.url, current.origin)
-        // A foreign finish that arrives late, while that page is sent back, must
-        // not replace the Link page the hand-off gate relies on.
-        if (onLinkOrigin || ejectStepsRef.current === 0) {
-          lastUrlRef.current = event.nativeEvent.url
-        }
+        // Load start records foreign pages. A foreign finish, which can arrive late,
+        // must not replace the Link page the hand-off gate relies on.
         if (onLinkOrigin) {
+          lastUrlRef.current = event.nativeEvent.url
           clearTimeout(loadTimerRef.current)
         }
         // iOS also reports `onLoad` for the old page's history changes while a new

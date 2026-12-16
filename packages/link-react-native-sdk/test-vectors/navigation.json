@@ -1,5 +1,5 @@
 {
-  "description": "Navigation policy vectors N1 to N8, N10 to N12 (N1 to N8 from the MFS SDK solution design §2.6; N10 covers intent URLs, N11 subframes, N12 blocked schemes). Shared across the mobile SDKs; keep in sync. `newWindow: true` means a window.open / target=_blank request.",
+  "description": "Navigation policy vectors N1 to N8, N10 to N12 (N1 to N8 from the MFS SDK solution design §2.6; N10 covers intent URLs, N11 subframes, N12 blocked schemes: itms-services, call, text, mail and video call handlers). Shared across the mobile SDKs; keep in sync. `newWindow: true` means a window.open / target=_blank request.",
   "linkOrigin": "https://link.meshpay.com",
   "vectors": [
     {
@@ -181,6 +181,102 @@
     {
       "id": "N12j",
       "url": "mailto:a@example.com",
+      "newWindow": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12k",
+      "url": "telprompt:+15555550100",
+      "isTopFrame": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12l",
+      "url": "telprompt:+15555550100",
+      "newWindow": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12m",
+      "url": "callto:+15555550100",
+      "isTopFrame": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12n",
+      "url": "callto:+15555550100",
+      "newWindow": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12o",
+      "url": "facetime-audio:+15555550100",
+      "isTopFrame": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12p",
+      "url": "facetime-audio:+15555550100",
+      "newWindow": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12q",
+      "url": "facetime-prompt:+15555550100",
+      "isTopFrame": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12r",
+      "url": "facetime-prompt:+15555550100",
+      "newWindow": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12s",
+      "url": "smsto:+15555550100",
+      "isTopFrame": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12t",
+      "url": "smsto:+15555550100",
+      "newWindow": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12u",
+      "url": "mms:+15555550100",
+      "isTopFrame": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12v",
+      "url": "mms:+15555550100",
+      "newWindow": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12w",
+      "url": "mmsto:+15555550100",
+      "isTopFrame": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12x",
+      "url": "mmsto:+15555550100",
+      "newWindow": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12y",
+      "url": "wtai://wp/mc;+15555550100",
+      "isTopFrame": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N12z",
+      "url": "wtai://wp/mc;+15555550100",
       "newWindow": true,
       "expected": { "action": "block" }
     }

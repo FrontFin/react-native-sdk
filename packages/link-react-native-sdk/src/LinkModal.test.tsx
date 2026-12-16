@@ -1045,6 +1045,28 @@ describe('LinkModal: every document must prove it is Link', () => {
       expect(Linking.openURL).toHaveBeenLastCalledWith(wallet)
     })
 
+    it("opens again when the foreign page's load finish comes after Link's reply", () => {
+      setup()
+      postFromLink({ type: 'loaded' })
+      startAt('https://attacker.example/')
+      startAt(LINK_PAGE)
+      alive(lastCheckId())
+      loadAt('https://attacker.example/')
+      const wallet = 'metamask://wc?uri=abc'
+      expect(navigate(wallet)).toBe(false)
+      expect(Linking.openURL).toHaveBeenCalledWith(wallet)
+    })
+
+    it('still blocks opens when a foreign page reports a load with no start', () => {
+      setup()
+      postFromLink({ type: 'loaded' })
+      startAt(LINK_PAGE)
+      loadAt('https://attacker.example/')
+      navState('https://attacker.example/')
+      expect(navigate('metamask://wc?uri=abc')).toBe(false)
+      expect(Linking.openURL).not.toHaveBeenCalled()
+    })
+
     it('does not inject the bridge script into a page outside Link', () => {
       setup()
       postFromLink({ type: 'loaded' })

@@ -11,8 +11,10 @@ export type NavigationDecision =
  * `data:` execute in whatever context receives them; `file:` and `content:`
  * reach local storage; `android-app:` addresses an arbitrary component;
  * `blob:` is meaningless outside the page; `http:` is cleartext. `itms-services`
- * installs enterprise apps; `tel`, `sms`, `facetime` and `mailto` start calls,
- * texts and emails. Link never sends them.
+ * installs enterprise apps. Call, text, video call and email handlers (`tel`,
+ * `telprompt`, `callto`, `sms`, `smsto`, `mms`, `mmsto`, `wtai`, `facetime`,
+ * `facetime-audio`, `facetime-prompt` and `mailto`) start calls, texts and
+ * emails. Link never sends them.
  */
 const BLOCKED_SCHEMES = new Set([
   'javascript',
@@ -26,7 +28,15 @@ const BLOCKED_SCHEMES = new Set([
   'tel',
   'sms',
   'facetime',
-  'mailto'
+  'mailto',
+  'telprompt',
+  'callto',
+  'facetime-audio',
+  'facetime-prompt',
+  'smsto',
+  'mms',
+  'mmsto',
+  'wtai'
 ])
 
 const LOAD: NavigationDecision = { action: 'load' }
