@@ -37,13 +37,14 @@ import {
   LOADER_DELAY_MS,
   MAX_EJECT_STEPS
 } from './constants'
-import { openExternally } from './external'
+import { createExternalOpener } from './external'
 import { Loader } from './Loader'
 import {
   decideNavigation,
   decideNewWindow,
   isForeignTopFrameDocument,
-  isFragmentNavigation
+  isFragmentNavigation,
+  type NavigationDecision
 } from './navigation'
 import { isFromLinkOrigin } from './origin'
 import { resolveNativeTheme } from './theme'
@@ -102,6 +103,9 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
     const [showLoader, setShowLoader] = useState(false)
     // Covers the WebView while a foreign top-frame document is being sent back.
     const [ejecting, setEjecting] = useState(false)
+
+    // One opener per modal, so its rate limit is not shared between instances.
+    const [openExternal] = useState(createExternalOpener)
 
     const webViewRef = useRef<WebViewHandle>(null)
     const propsRef = useRef(props)
@@ -343,24 +347,43 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       [finish, markLive]
     )
 
-    const onShouldStartLoadWithRequest = useCallback((request: ShouldStartLoadRequest) => {
-      const current = sessionRef.current
-      if (!current) {
-        return false
-      }
-      const decision = decideNavigation(request.url, request.isTopFrame, current.origin)
-      if (decision.action === 'open-external') {
-        openExternally(decision)
-      }
-      return decision.action === 'load'
-    }, [])
+    // Hand a page's request to open another app to the OS. Only the Link page that
+    // is on screen, in a live session, may do this: not after the session ends or
+    // starts to close, not while a foreign page is being sent back, and not from
+    // any other page.
+    const handOff = useCallback(
+      (decision: NavigationDecision) => {
+        const current = sessionRef.current
+        if (
+          decision.action === 'open-external' &&
+          current &&
+          !closingRef.current &&
+          ejectStepsRef.current === 0 &&
+          isFromLinkOrigin(lastUrlRef.current, current.origin)
+        ) {
+          openExternal(decision)
+        }
+      },
+      [openExternal]
+    )
 
-    const onOpenWindow = useCallback((event: WebViewOpenWindowEvent) => {
-      const decision = decideNewWindow(event.nativeEvent.targetUrl)
-      if (decision.action === 'open-external') {
-        openExternally(decision)
-      }
-    }, [])
+    const onShouldStartLoadWithRequest = useCallback(
+      (request: ShouldStartLoadRequest) => {
+        const current = sessionRef.current
+        if (!current) {
+          return false
+        }
+        const decision = decideNavigation(request.url, request.isTopFrame, current.origin)
+        handOff(decision)
+        return decision.action === 'load'
+      },
+      [handOff]
+    )
+
+    const onOpenWindow = useCallback(
+      (event: WebViewOpenWindowEvent) => handOff(decideNewWindow(event.nativeEvent.targetUrl)),
+      [handOff]
+    )
 
     // Second origin gate: Android never routes POST navigations through
     // onShouldStartLoadWithRequest, so a foreign page (e.g. a `target=_top` form in
@@ -499,15 +522,18 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
         if (!current) {
           return
         }
-        lastUrlRef.current = event.nativeEvent.url
-        if (isFromLinkOrigin(event.nativeEvent.url, current.origin)) {
+        const onLinkOrigin = isFromLinkOrigin(event.nativeEvent.url, current.origin)
+        // Load start records foreign pages. A foreign finish, which can arrive late,
+        // must not replace the Link page the hand-off gate relies on.
+        if (onLinkOrigin) {
+          lastUrlRef.current = event.nativeEvent.url
           clearTimeout(loadTimerRef.current)
         }
         // iOS also reports `onLoad` for the old page's history changes while a new
         // document is still loading. That page would answer, and the answer would
         // cancel the close timer for a document that may never load Link. The new
         // document's own `onLoad` checks it.
-        if (event.nativeEvent.loading || !isFromLinkOrigin(event.nativeEvent.url, current.origin)) {
+        if (event.nativeEvent.loading || !onLinkOrigin) {
           return
         }
         injectBridge(current, event.nativeEvent.url, ++checkIdRef.current)

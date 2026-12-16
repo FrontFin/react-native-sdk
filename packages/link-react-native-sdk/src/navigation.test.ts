@@ -16,7 +16,7 @@ type Vector = {
   expected: NavigationDecision
 }
 
-describe('navigation policy – shared vectors (N1–N8)', () => {
+describe('navigation policy, shared vectors (N1 to N8, N10 to N12)', () => {
   it.each((vectors.vectors as Vector[]).map(vector => [vector.id, vector]))('%s', (_id, vector) => {
     const decision = vector.newWindow
       ? decideNewWindow(vector.url)
@@ -52,11 +52,19 @@ describe('decideNavigation', () => {
     })
   })
 
-  it('hands custom schemes from subframes to the OS too', () => {
-    expect(decideNavigation('trust://open', false, LINK)).toEqual({
-      action: 'open-external',
-      url: 'trust://open'
-    })
+  it('blocks custom schemes and intents from subframes', () => {
+    expect(decideNavigation('trust://open', false, LINK)).toEqual({ action: 'block' })
+    expect(
+      decideNavigation(
+        'intent://wc#Intent;S.browser_fallback_url=https%3A%2F%2Fa.example;end',
+        false,
+        LINK
+      )
+    ).toEqual({ action: 'block' })
+  })
+
+  it('loads https pages from subframes', () => {
+    expect(decideNavigation('https://pay.example/frame', false, LINK)).toEqual({ action: 'load' })
   })
 
   it('allows about:srcdoc frames', () => {
@@ -64,44 +72,62 @@ describe('decideNavigation', () => {
   })
 })
 
-describe('decideNavigation – intent URLs', () => {
-  it('opens the deep link without a fallback when none is given', () => {
+describe('decideNavigation, intent URLs', () => {
+  const FALLBACK = 'S.browser_fallback_url=https%3A%2F%2Fwallet.example%2Fwc'
+
+  it('opens only the https fallback, whatever the scheme says', () => {
+    const open = { action: 'open-external', url: 'https://wallet.example/wc' }
+    expect(decideNavigation(`intent://wc#Intent;${FALLBACK};end`, true, LINK)).toEqual(open)
     expect(
-      decideNavigation(
-        'intent://wc?uri=1#Intent;scheme=metamask;package=io.metamask;end',
-        true,
-        LINK
-      )
-    ).toEqual({ action: 'open-external', url: 'metamask://wc?uri=1' })
+      decideNavigation(`intent://wc#Intent;scheme=metamask;${FALLBACK};end`, true, LINK)
+    ).toEqual(open)
+    expect(
+      decideNavigation(`intent://wc#Intent;scheme=javascript;${FALLBACK};end`, true, LINK)
+    ).toEqual(open)
   })
 
-  it('falls back to the https fallback when the scheme is missing or unsafe', () => {
-    const fallback = 'S.browser_fallback_url=https%3A%2F%2Fwallet.example%2Fwc'
-    expect(decideNavigation(`intent://wc#Intent;${fallback};end`, true, LINK)).toEqual({
-      action: 'open-external',
-      url: 'https://wallet.example/wc'
-    })
+  it('blocks an intent with no fallback, even with a scheme', () => {
+    const block = { action: 'block' }
     expect(
-      decideNavigation(`intent://wc#Intent;scheme=javascript;${fallback};end`, true, LINK)
-    ).toEqual({ action: 'open-external', url: 'https://wallet.example/wc' })
+      decideNavigation('intent://wc#Intent;scheme=metamask;package=io.metamask;end', true, LINK)
+    ).toEqual(block)
+    expect(decideNavigation('intent://wc#Intent;scheme=https;end', true, LINK)).toEqual(block)
+    expect(decideNavigation('intent://wc#Intent;scheme=file;end', true, LINK)).toEqual(block)
+    expect(decideNavigation('intent://wc', true, LINK)).toEqual(block)
   })
 
-  it('blocks intents with nothing safe to open', () => {
-    expect(decideNavigation('intent://wc#Intent;scheme=file;end', true, LINK)).toEqual({
-      action: 'block'
-    })
-    expect(decideNavigation('intent://wc', true, LINK)).toEqual({ action: 'block' })
-    expect(
-      decideNavigation(
-        'intent://wc#Intent;scheme=intent;S.browser_fallback_url=http%3A%2F%2Fx.example;end',
-        true,
-        LINK
-      )
-    ).toEqual({ action: 'block' })
-    expect(
-      decideNavigation('intent://wc#Intent;S.browser_fallback_url=%E0%A4%A;end', true, LINK)
-    ).toEqual({ action: 'block' })
+  it('blocks a fallback that is not a plain https URL', () => {
+    const block = { action: 'block' }
+    const withFallback = (value: string) =>
+      decideNavigation(`intent://wc#Intent;S.browser_fallback_url=${value};end`, true, LINK)
+    expect(withFallback('http%3A%2F%2Fx.example')).toEqual(block)
+    expect(withFallback('%E0%A4%A')).toEqual(block)
+    expect(withFallback('https%3A%2F%2Fgood.example%40evil.example%2F')).toEqual(block)
+    expect(withFallback('https%3A%2F%2Fgood.example%5C%40evil.example%2F')).toEqual(block)
+    expect(withFallback('https%3A%2F%2Fgood.example%20evil.example%2F')).toEqual(block)
   })
+
+  it('never opens the custom scheme of a look-alike intent', () => {
+    // The named package may be absent, and then another app could claim metamask://.
+    const url =
+      'intent://wc?uri=x#Intent;scheme=metamask;package=io.metamask;S.browser_fallback_url=https%3A%2F%2Fmetamask.app.link%2Fwc;end'
+    const expected = { action: 'open-external', url: 'https://metamask.app.link/wc' }
+    expect(decideNavigation(url, true, LINK)).toEqual(expected)
+    expect(decideNewWindow(url)).toEqual(expected)
+    expect(JSON.stringify(decideNavigation(url, true, LINK))).not.toContain('metamask://')
+    expect(JSON.stringify(decideNewWindow(url))).not.toContain('metamask://')
+  })
+})
+
+describe('app store schemes', () => {
+  it.each(['itms-apps://apps.apple.com/app/id1', 'market://details?id=x'])(
+    'still open externally: %s',
+    url => {
+      const open = { action: 'open-external', url }
+      expect(decideNavigation(url, true, LINK)).toEqual(open)
+      expect(decideNewWindow(url)).toEqual(open)
+    }
+  )
 })
 
 describe('decideNewWindow', () => {
