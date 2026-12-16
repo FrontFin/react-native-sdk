@@ -19,7 +19,7 @@ import {
 } from 'react-native'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { ClearableField } from './ClearableField'
-import { Picker } from './Picker'
+import { Dropdown } from './Dropdown'
 import { colors } from './theme'
 
 const environments = [
@@ -90,7 +90,7 @@ export default function App() {
             keyboardShouldPersistTaps="handled"
             automaticallyAdjustKeyboardInsets
           >
-            <Text style={styles.title}>Mesh React Native</Text>
+            <Text style={styles.title}>Mesh Link React Native</Text>
 
             <Section title="Credentials">
               <ClearableField label="Client ID" value={clientId} onChangeText={setClientId} />
@@ -98,13 +98,13 @@ export default function App() {
             </Section>
 
             <Section title="Options">
-              <Picker
+              <Dropdown
                 label="Environment"
                 options={environments}
                 value={environment}
                 onChange={setEnvironment}
               />
-              <Picker label="Theme" options={themes} value={theme} onChange={setTheme} />
+              <Dropdown label="Theme" options={themes} value={theme} onChange={setTheme} />
               <ClearableField
                 label="Language (e.g. en, es)"
                 value={language}
@@ -132,7 +132,7 @@ export default function App() {
                 setResult('')
                 setOpen(true)
               }}
-              style={[styles.section, styles.button]}
+              style={styles.button}
             >
               <Text style={styles.buttonText}>Open Link</Text>
             </Pressable>
@@ -172,21 +172,18 @@ const styles = StyleSheet.create({
   },
   title: {
     color: colors.text,
-    fontSize: 28,
-    fontWeight: '700'
+    fontSize: 22,
+    fontWeight: '400',
+    textAlign: 'center'
   },
   sectionGroup: {
-    gap: 6
+    gap: 10
   },
   sectionTitle: {
     color: colors.secondaryText,
-    fontSize: 12,
-    marginLeft: 12
+    fontSize: 12
   },
   section: {
-    backgroundColor: colors.section,
-    borderRadius: 10,
-    padding: 12,
     gap: 12
   },
   result: {
@@ -194,6 +191,8 @@ const styles = StyleSheet.create({
     fontSize: 13
   },
   button: {
+    backgroundColor: colors.section,
+    borderRadius: 10,
     alignItems: 'center',
     paddingVertical: 14
   },

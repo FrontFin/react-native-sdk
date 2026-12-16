@@ -3,8 +3,9 @@ export const colors = {
   background: '#000000',
   section: '#1C1C1E',
   field: '#2C2C2E',
-  text: '#fbff7c',
+  text: '#ffffff',
   secondaryText: '#d4d2d2',
+  placeholder: '#8e8e93',
   // The Mesh wordmark yellow.
-  accent: '#F8FF4D'
+  accent: '#F9FF4D'
 }
