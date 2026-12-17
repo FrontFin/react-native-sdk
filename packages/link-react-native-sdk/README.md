@@ -58,7 +58,8 @@ session; set `visible` back to `false` in both.
 | `token` | `string` | Session token from `POST /v2/sessions`. Required. |
 | `clientId` | `string` | Your client ID. Required; when blank, Link does not open and `onError` gets `load-error`. |
 | `options` | `LinkOptions` | See below. |
-| `onExit` | `(summary: LinkExitSummary) => void` | The session ended. `summary.status` is `'success'` or `'canceled'`. |
+| `onLoad` | `(summary: LinkLoadSummary) => void` | Link loaded. Fires once per session with `{ mode, tier }`. |
+| `onExit` | `(summary: LinkExitSummary) => void` | The session ended. See [Session outcome](#session-outcome). |
 | `onError` | `(error: LinkError) => void` | Link could not be shown or could not continue. |
 
 ### Options
@@ -71,12 +72,63 @@ session; set `visible` back to `false` in both.
 | `integrationId` | `string` | — | Pre-select a wallet or exchange. |
 | `displayFiatCurrency` | `string` | — | ISO 4217 code, e.g. `'DKK'`. A hint; Link validates it. |
 
-## Session status
+## Session outcome
 
-`success` means the user completed the target action (submitted a deposit or transfer,
-finished a verify-only or connect-only flow, confirmed a withdrawal, created a fiat ramp
-transfer). Anything else is `canceled`, including when Link reports no status. Use it to
-drive your UI, not as proof of payment: confirm the outcome server-side.
+> **Never credit funds from an SDK callback.** `onExit` drives your UI only. Confirm every
+> transfer on your backend from Mesh webhooks.
+
+`onExit` gets a `LinkExitSummary`. Only `status` is always set. Older Link builds, and some
+early exits, leave the other fields out.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `status` | `'success' \| 'canceled'` | `success` means the user completed the target action. Anything else is `canceled`, including when Link reports no status. |
+| `outcome` | `string` | How the session ended. See below. |
+| `flow` | `string` | `deposit`, `withdrawal`, `verify` or `read-only`. Missing when Link closed before its options loaded. |
+| `step` | `string` | The last screen Link showed, e.g. `'preview.submittingWallet'`. |
+| `failureReason` | `string` | `USER_CLOSED` with `canceled`. A code with `failed`, or missing when Link has none. Never set on `pending` or a success. |
+| `transferId` | `string` | The transfer this session points at, when there is exactly one. |
+| `verifyResult` | `LinkVerifyResult` | Verify flow only, with `verified`, and not always: `{ address, message, signedMessageHash, timeStamp, isVerified }`. `timeStamp` is in epoch ms. |
+
+| `outcome` | Constant | Meaning |
+| --- | --- | --- |
+| `succeeded` | `LinkExitOutcome.SUCCEEDED` | Deposit (or read-only) flow succeeded. |
+| `withdrawal_requested` | `LinkExitOutcome.WITHDRAWAL_REQUESTED` | Withdrawal requested. |
+| `verified` | `LinkExitOutcome.VERIFIED` | Wallet verified. |
+| `pending` | `LinkExitOutcome.PENDING` | Money may have moved, but the result is unknown. Read the transfer by `transferId`, or wait for the webhook. |
+| `canceled` | `LinkExitOutcome.CANCELED` | The user closed Link. |
+| `failed` | `LinkExitOutcome.FAILED` | An error, an expired session, a region block or a spent link. |
+
+`outcome`, `flow` and `failureReason` are plain strings, not closed types: Link may add
+values at any time, and the SDK passes them through unchanged. Compare them with the
+exported constants (`LinkExitOutcome`, `LinkFlow`, `LinkFailureReason`) and handle values
+you don't know, for example with a `default` branch:
+
+```tsx
+import { LinkExitOutcome, type LinkExitSummary } from '@meshpayhq/link-react-native-sdk'
+
+function onExit({ outcome, transferId }: LinkExitSummary) {
+  switch (outcome) {
+    case LinkExitOutcome.SUCCEEDED:
+      showWaitingForConfirmation()
+      break
+    case LinkExitOutcome.PENDING:
+      checkTransferOnBackend(transferId) // money may have moved
+      break
+    default:
+      showClosed()
+  }
+}
+```
+
+`LinkFailureReason` keys replace the `.` in a code with `_`: `LinkFailureReason.RAMP_KYC_REQUIRED`
+is `'RAMP.KYC_REQUIRED'`.
+
+## Load
+
+`onLoad` fires once per session, when Link first reports it has loaded, with
+`{ mode: 'normal' | 'backup', tier: 1 | 2 }`. Link sends `normal` / `1` today. An older Link
+that sends no payload reads as `normal` / `1`.
 
 ## Closing from your app
 

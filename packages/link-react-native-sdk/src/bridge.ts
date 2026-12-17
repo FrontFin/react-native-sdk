@@ -1,6 +1,6 @@
 import { SDK_PLATFORM } from './constants'
 import { ALLOWED_ABOUT_PAGES } from './origin'
-import type { LinkExitStatus } from './types'
+import type { LinkExitSummary, LinkLoadSummary, LinkVerifyResult } from './types'
 
 /**
  * Messages from Link that the SDK acts on. Link also posts `transferFinished`,
@@ -9,8 +9,8 @@ import type { LinkExitStatus } from './types'
  * `alive` is the answer to a liveness check, sent by the SDK's own wrapper.
  */
 export type LinkMessage =
-  | { type: 'close'; status: LinkExitStatus }
-  | { type: 'loaded' }
+  | { type: 'close'; summary: LinkExitSummary }
+  | { type: 'loaded'; summary: LinkLoadSummary }
   | { type: 'alive'; id: number }
 
 // Every message from Link's main-frame document carries this prefix and the
@@ -60,18 +60,94 @@ export function parseLinkMessage(data: unknown, nonce: string): LinkMessage | nu
   }
   const { type, payload, id } = message as { type?: unknown; payload?: unknown; id?: unknown }
   if (type === 'close') {
-    // Older Link builds post `close` with no payload. Only an explicit `success`
-    // counts, so `success` is never reported unless Link says so.
-    const status = (payload as { status?: unknown } | null | undefined)?.status
-    return { type: 'close', status: status === 'success' ? 'success' : 'canceled' }
+    return { type: 'close', summary: parseExitSummary(payload) }
   }
   if (type === 'loaded') {
-    return { type: 'loaded' }
+    return { type: 'loaded', summary: parseLoadSummary(payload) }
   }
   if (type === 'alive' && typeof id === 'number') {
     return { type: 'alive', id }
   }
   return null
+}
+
+/**
+ * Reads the `close` payload. Older Link builds post `close` with no payload, or
+ * with only `page` and `status`. Only an explicit `success` counts, so `success`
+ * is never reported unless Link says so. `outcome`, `flow` and `failureReason`
+ * are open strings and pass through as sent. A field of the wrong type is left
+ * out, never thrown on.
+ */
+export function parseExitSummary(payload: unknown): LinkExitSummary {
+  const fields = asRecord(payload)
+  const summary: LinkExitSummary = {
+    status: fields.status === 'success' ? 'success' : 'canceled'
+  }
+  const outcome = asString(fields.outcome)
+  const flow = asString(fields.flow)
+  const step = asString(fields.step)
+  const failureReason = asString(fields.failureReason)
+  const transferId = asString(fields.transferId)
+  const verifyResult = asVerifyResult(fields.verifyResult)
+  if (outcome !== undefined) {
+    summary.outcome = outcome
+  }
+  if (flow !== undefined) {
+    summary.flow = flow
+  }
+  if (step !== undefined) {
+    summary.step = step
+  }
+  if (failureReason !== undefined) {
+    summary.failureReason = failureReason
+  }
+  if (transferId !== undefined) {
+    summary.transferId = transferId
+  }
+  if (verifyResult !== undefined) {
+    summary.verifyResult = verifyResult
+  }
+  return summary
+}
+
+/**
+ * Reads the `loaded` payload. Older Link builds post `loaded` with no payload;
+ * they are the normal Link, so a missing or unknown value reads as `normal` / 1.
+ */
+export function parseLoadSummary(payload: unknown): LinkLoadSummary {
+  const fields = asRecord(payload)
+  return {
+    mode: fields.mode === 'backup' ? 'backup' : 'normal',
+    tier: fields.tier === 2 ? 2 : 1
+  }
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {}
+}
+
+function asString(value: unknown): string | undefined {
+  return typeof value === 'string' && value !== '' ? value : undefined
+}
+
+// A partial or mistyped proof is dropped whole, so a host never checks a
+// signature against the wrong message.
+function asVerifyResult(value: unknown): LinkVerifyResult | undefined {
+  const fields = asRecord(value)
+  const { address, message, signedMessageHash, timeStamp, isVerified } = fields
+  if (
+    typeof address !== 'string' ||
+    typeof message !== 'string' ||
+    typeof signedMessageHash !== 'string' ||
+    typeof timeStamp !== 'number' ||
+    !Number.isFinite(timeStamp) ||
+    isVerified !== true
+  ) {
+    return undefined
+  }
+  return { address, message, signedMessageHash, timeStamp, isVerified }
 }
 
 /**

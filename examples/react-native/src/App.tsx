@@ -1,7 +1,10 @@
 import {
   type LinkEnvironment,
   type LinkError,
+  LinkExitOutcome,
   type LinkExitSummary,
+  LinkFailureReason,
+  type LinkLoadSummary,
   LinkModal,
   type LinkOptions,
   type LinkTheme
@@ -39,6 +42,46 @@ const themes = [
 const optional = (value: string) => value.trim() || undefined
 
 /**
+ * What a host might tell the user for each outcome. This is UI only: never
+ * credit funds from `onExit`. Confirm the transfer on your backend from Mesh
+ * webhooks. `outcome` is a plain string, so new values fall to `default`.
+ */
+function describeOutcome({ status, outcome, failureReason }: LinkExitSummary): string {
+  switch (outcome) {
+    case LinkExitOutcome.SUCCEEDED:
+      return 'Deposit submitted. Waiting for confirmation.'
+    case LinkExitOutcome.WITHDRAWAL_REQUESTED:
+      return 'Withdrawal requested. Waiting for confirmation.'
+    case LinkExitOutcome.VERIFIED:
+      return 'Wallet verified.'
+    case LinkExitOutcome.PENDING:
+      return 'Money may have moved. Checking the transfer status.'
+    case LinkExitOutcome.CANCELED:
+      return failureReason === LinkFailureReason.USER_CLOSED
+        ? 'You closed Link.'
+        : 'Link was canceled.'
+    case LinkExitOutcome.FAILED:
+      return `Something went wrong${failureReason ? ` (${failureReason})` : ''}.`
+    case undefined:
+      // An older Link that does not send `outcome`.
+      return `Link closed: ${status}.`
+    default:
+      return `Link closed with outcome "${outcome}".`
+  }
+}
+
+/** Every field Link sent, one per line, for the example's result box. */
+function formatExit(summary: LinkExitSummary): string {
+  const { verifyResult, ...fields } = summary
+  const lines = Object.entries(fields).map(([key, value]) => `${key}: ${value}`)
+  if (verifyResult) {
+    lines.push(`verifyResult.address: ${verifyResult.address}`)
+    lines.push(`verifyResult.timeStamp: ${new Date(verifyResult.timeStamp).toISOString()}`)
+  }
+  return [describeOutcome(summary), ...lines].join('\n')
+}
+
+/**
  * Minimal example: paste a session token and the client ID it was minted for,
  * set any options, then open Link.
  *
@@ -55,6 +98,7 @@ export default function App() {
   const [integrationId, setIntegrationId] = useState('')
   const [open, setOpen] = useState(false)
   const [result, setResult] = useState('')
+  const [loadInfo, setLoadInfo] = useState('')
 
   const options: LinkOptions = {
     environment,
@@ -64,9 +108,13 @@ export default function App() {
     integrationId: optional(integrationId)
   }
 
-  const onExit = ({ status }: LinkExitSummary) => {
+  const onLoad = ({ mode, tier }: LinkLoadSummary) => {
+    setLoadInfo(`Loaded: ${mode}, tier ${tier}`)
+  }
+
+  const onExit = (summary: LinkExitSummary) => {
     setOpen(false)
-    setResult(`Exit: ${status}`)
+    setResult(formatExit(summary))
   }
 
   const onError = (error: LinkError) => {
@@ -123,6 +171,7 @@ export default function App() {
             </Section>
 
             <Section title="Link result">
+              {loadInfo ? <Text style={styles.result}>{loadInfo}</Text> : null}
               <Text style={styles.result}>{result || 'No session yet'}</Text>
             </Section>
 
@@ -130,6 +179,7 @@ export default function App() {
               accessibilityRole="button"
               onPress={() => {
                 setResult('')
+                setLoadInfo('')
                 setOpen(true)
               }}
               style={styles.button}
@@ -145,6 +195,7 @@ export default function App() {
         token={token.trim()}
         clientId={clientId.trim()}
         options={options}
+        onLoad={onLoad}
         onExit={onExit}
         onError={onError}
       />
