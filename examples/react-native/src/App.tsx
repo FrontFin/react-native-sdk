@@ -4,6 +4,7 @@ import {
   LinkExitOutcome,
   type LinkExitSummary,
   LinkFailureReason,
+  LinkFlow,
   type LinkLoadSummary,
   LinkModal,
   type LinkOptions,
@@ -46,10 +47,13 @@ const optional = (value: string) => value.trim() || undefined
  * credit funds from `onExit`. Confirm the transfer on your backend from Mesh
  * webhooks. `outcome` is a plain string, so new values fall to `default`.
  */
-function describeOutcome({ status, outcome, failureReason }: LinkExitSummary): string {
+function describeOutcome({ status, outcome, flow, failureReason }: LinkExitSummary): string {
   switch (outcome) {
     case LinkExitOutcome.SUCCEEDED:
-      return 'Deposit submitted. Waiting for confirmation.'
+      // `succeeded` also ends a read-only session, where no money moves.
+      return flow === LinkFlow.READ_ONLY
+        ? 'Session completed.'
+        : 'Deposit submitted. Waiting for confirmation.'
     case LinkExitOutcome.WITHDRAWAL_REQUESTED:
       return 'Withdrawal requested. Waiting for confirmation.'
     case LinkExitOutcome.VERIFIED:
@@ -76,7 +80,13 @@ function formatExit(summary: LinkExitSummary): string {
   const lines = Object.entries(fields).map(([key, value]) => `${key}: ${value}`)
   if (verifyResult) {
     lines.push(`verifyResult.address: ${verifyResult.address}`)
-    lines.push(`verifyResult.timeStamp: ${new Date(verifyResult.timeStamp).toISOString()}`)
+    // A number outside the Date range would make `toISOString()` throw.
+    const signedAt = new Date(verifyResult.timeStamp)
+    lines.push(
+      `verifyResult.timeStamp: ${
+        Number.isNaN(signedAt.getTime()) ? verifyResult.timeStamp : signedAt.toISOString()
+      }`
+    )
   }
   return [describeOutcome(summary), ...lines].join('\n')
 }
