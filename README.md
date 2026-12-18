@@ -54,8 +54,7 @@ calls the same workflow before publishing, so a release is gated by every PR che
 
 Run the `bump-version` Claude Code skill ([`.claude/commands/bump-version.md`](.claude/commands/bump-version.md)),
 merge the PR, and [`release.yml`](.github/workflows/release.yml) publishes to npm from `main`.
-See [RELEASE.md](RELEASE.md) for the workflow's jobs, recovering from a failed release,
-npm trusted publishing, and the Slack secrets and variables.
+See [RELEASE.md](RELEASE.md) for the approval step, failed releases and setup.
 
 ## License
 
