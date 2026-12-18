@@ -1,7 +1,10 @@
 import {
+  LINK_EXIT_FLOWS,
+  LINK_EXIT_OUTCOMES,
   type LinkEnvironment,
   type LinkError,
   type LinkExitSummary,
+  type LinkLoadSummary,
   LinkModal,
   type LinkOptions,
   type LinkTheme
@@ -39,6 +42,54 @@ const themes = [
 const optional = (value: string) => value.trim() || undefined
 
 /**
+ * What a host might tell the user for each outcome. This is UI only: never
+ * credit funds from `onExit`. Confirm the transfer on your backend from Mesh
+ * webhooks. `outcome` is a plain string, so new values fall to `default`.
+ */
+function describeOutcome({ status, outcome, flow, failureReason }: LinkExitSummary): string {
+  switch (outcome) {
+    case LINK_EXIT_OUTCOMES.SUCCEEDED:
+      // `succeeded` also ends a read-only session, where no money moves.
+      return flow === LINK_EXIT_FLOWS.READ_ONLY
+        ? 'Session completed.'
+        : 'Deposit submitted. Waiting for confirmation.'
+    case LINK_EXIT_OUTCOMES.WITHDRAWAL_REQUESTED:
+      return 'Withdrawal requested. Waiting for confirmation.'
+    case LINK_EXIT_OUTCOMES.VERIFIED:
+      return 'Wallet verified.'
+    case LINK_EXIT_OUTCOMES.PENDING:
+      return 'Money may have moved. Checking the transfer status.'
+    case LINK_EXIT_OUTCOMES.CANCELED:
+      return failureReason === 'USER_CLOSED' ? 'You closed Link.' : 'Link was canceled.'
+    case LINK_EXIT_OUTCOMES.FAILED:
+      return `Something went wrong${failureReason ? ` (${failureReason})` : ''}.`
+    case undefined:
+      // No `outcome`: an older Link, or the SDK closed Link itself (Link did not
+      // answer a close in time, or Android Back before Link loaded).
+      return `Link closed: ${status}.`
+    default:
+      return `Link closed with outcome "${outcome}".`
+  }
+}
+
+/** Every field Link sent, one per line, for the example's result box. */
+function formatExit(summary: LinkExitSummary): string {
+  const { verifyResult, ...fields } = summary
+  const lines = Object.entries(fields).map(([key, value]) => `${key}: ${value}`)
+  if (verifyResult) {
+    lines.push(`verifyResult.address: ${verifyResult.address}`)
+    // A number outside the Date range would make `toISOString()` throw.
+    const signedAt = new Date(verifyResult.timeStamp)
+    lines.push(
+      `verifyResult.timeStamp: ${
+        Number.isNaN(signedAt.getTime()) ? verifyResult.timeStamp : signedAt.toISOString()
+      }`
+    )
+  }
+  return [describeOutcome(summary), ...lines].join('\n')
+}
+
+/**
  * Minimal example: paste a session token and the client ID it was minted for,
  * set any options, then open Link.
  *
@@ -55,6 +106,7 @@ export default function App() {
   const [integrationId, setIntegrationId] = useState('')
   const [open, setOpen] = useState(false)
   const [result, setResult] = useState('')
+  const [loadInfo, setLoadInfo] = useState('')
 
   const options: LinkOptions = {
     environment,
@@ -64,9 +116,13 @@ export default function App() {
     integrationId: optional(integrationId)
   }
 
-  const onExit = ({ status }: LinkExitSummary) => {
+  const onLoad = ({ mode, tier }: LinkLoadSummary) => {
+    setLoadInfo(`Loaded: ${mode}, tier ${tier}`)
+  }
+
+  const onExit = (summary: LinkExitSummary) => {
     setOpen(false)
-    setResult(`Exit: ${status}`)
+    setResult(formatExit(summary))
   }
 
   const onError = (error: LinkError) => {
@@ -123,6 +179,7 @@ export default function App() {
             </Section>
 
             <Section title="Link result">
+              {loadInfo ? <Text style={styles.result}>{loadInfo}</Text> : null}
               <Text style={styles.result}>{result || 'No session yet'}</Text>
             </Section>
 
@@ -130,6 +187,7 @@ export default function App() {
               accessibilityRole="button"
               onPress={() => {
                 setResult('')
+                setLoadInfo('')
                 setOpen(true)
               }}
               style={styles.button}
@@ -145,6 +203,7 @@ export default function App() {
         token={token.trim()}
         clientId={clientId.trim()}
         options={options}
+        onLoad={onLoad}
         onExit={onExit}
         onError={onError}
       />

@@ -48,7 +48,7 @@ import {
 } from './navigation'
 import { isFromLinkOrigin } from './origin'
 import { resolveNativeTheme } from './theme'
-import type { LinkError, LinkExitStatus, LinkModalHandle, LinkModalProps } from './types'
+import type { LinkError, LinkExitSummary, LinkModalHandle, LinkModalProps } from './types'
 import { buildLinkUrl } from './url'
 import { sdkVersion } from './version'
 
@@ -63,7 +63,7 @@ type Session = {
   bridgeScript: string
 }
 
-type Outcome = { kind: 'exit'; status: LinkExitStatus } | { kind: 'error'; error: LinkError }
+type Outcome = { kind: 'exit'; summary: LinkExitSummary } | { kind: 'error'; error: LinkError }
 
 /** The WebView methods the SDK calls. */
 type WebViewHandle = {
@@ -117,6 +117,8 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
     const closingRef = useRef(false)
     // Link has loaded at least once in this session.
     const loadedRef = useRef(false)
+    // `onLoad` has fired for this session; it fires once, on Link's first `loaded`.
+    const loadReportedRef = useRef(false)
     // The current top-frame document is a Link that reported `loaded`. False from
     // the start of a new document until it proves itself, so the native close is
     // never hidden for a page that cannot answer (a PDF, a static file, an error).
@@ -171,7 +173,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
         awaitingHideRef.current = visibleRef.current && !hiddenByHostRef.current
         setSession(null)
         if (outcome.kind === 'exit') {
-          propsRef.current.onExit?.({ status: outcome.status })
+          propsRef.current.onExit?.(outcome.summary)
         } else {
           propsRef.current.onError?.(outcome.error)
         }
@@ -193,7 +195,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
         webViewRef.current?.injectJavaScript(buildCloseRequestedScript())
       }
       graceTimerRef.current = setTimeout(
-        () => finish({ kind: 'exit', status: 'canceled' }),
+        () => finish({ kind: 'exit', summary: { status: 'canceled' } }),
         CLOSE_GRACE_MS
       )
     }, [finish])
@@ -233,6 +235,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       closingRef.current = false
       hiddenByHostRef.current = false
       loadedRef.current = false
+      loadReportedRef.current = false
       liveRef.current = false
       lastUrlRef.current = undefined
       canGoBackRef.current = false
@@ -287,7 +290,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       (code: LinkError['code'], message: string) =>
         finish(
           closingRef.current
-            ? { kind: 'exit', status: 'canceled' }
+            ? { kind: 'exit', summary: { status: 'canceled' } }
             : { kind: 'error', error: { code, message } }
         ),
       [finish]
@@ -329,7 +332,7 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
         }
         const message = parseLinkMessage(event.nativeEvent.data, current.nonce)
         if (message?.type === 'close') {
-          finish({ kind: 'exit', status: message.status })
+          finish({ kind: 'exit', summary: message.summary })
         } else if (message?.type === 'alive') {
           if (message.id === checkIdRef.current) {
             markLive()
@@ -341,6 +344,10 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
           // the reload after a foreign document was sent back): ask it again.
           if (closingRef.current) {
             webViewRef.current?.injectJavaScript(buildCloseRequestedScript())
+          }
+          if (!loadReportedRef.current) {
+            loadReportedRef.current = true
+            propsRef.current.onLoad?.(message.summary)
           }
         }
       },
@@ -480,7 +487,10 @@ export const LinkModal = forwardRef<LinkModalHandle, LinkModalProps>(
       [stepBackFromForeign]
     )
 
-    const cancel = useCallback(() => finish({ kind: 'exit', status: 'canceled' }), [finish])
+    const cancel = useCallback(
+      () => finish({ kind: 'exit', summary: { status: 'canceled' } }),
+      [finish]
+    )
 
     // Android back. While a foreign document is being sent back, a further `goBack`
     // would skip past Link, so close with the grace timer. Before Link has loaded,

@@ -39,9 +39,61 @@ export type LinkError = {
  */
 export type LinkExitStatus = 'success' | 'canceled'
 
-/** Passed to `onExit` when the session ends. */
+/**
+ * Proof that the user controls a wallet address, from the verify flow. Sent only
+ * with the `verified` outcome, and not always (a proof already on file has none).
+ */
+export type LinkVerifyResult = {
+  address: string
+  message: string
+  /** The wallet's signature of `message`. */
+  signedMessageHash: string
+  /** When the message was signed, in epoch milliseconds. */
+  timeStamp: number
+  isVerified: true
+}
+
+/**
+ * Passed to `onExit` when the session ends. Only `status` is always set: Link
+ * builds before this contract, and some early exits, leave the other fields out.
+ *
+ * Never credit funds from this callback. Use it to drive your UI, and confirm
+ * the result on your backend from Mesh webhooks.
+ */
 export type LinkExitSummary = {
   status: LinkExitStatus
+  /**
+   * How the session ended. A plain string: Link may add values, so handle
+   * unknown ones. Known values are in `LINK_EXIT_OUTCOMES`. `pending` means money
+   * may have moved: read the transfer by `transferId` or by webhook.
+   */
+  outcome?: string
+  /**
+   * The flow the session ran. A plain string: Link may add values. Known values
+   * are in `LINK_EXIT_FLOWS`. Missing when Link closed before its options loaded.
+   */
+  flow?: string
+  /** The last screen Link showed, e.g. `'preview.submittingWallet'`. */
+  step?: string
+  /**
+   * Why the session did not succeed. `USER_CLOSED` with `canceled`; a code with
+   * `failed`, or missing when Link has none. Never set on `pending` or a
+   * success. A plain string: Link adds codes over time.
+   */
+  failureReason?: string
+  /** The transfer this session points at, when there is exactly one. */
+  transferId?: string
+  /** Proof of wallet ownership, only with the `verified` outcome. */
+  verifyResult?: LinkVerifyResult
+}
+
+/** Which Link build is showing. `backup` is reserved for a backup widget. */
+export type LinkLoadMode = 'normal' | 'backup'
+
+/** Passed to `onLoad` when Link has loaded. */
+export type LinkLoadSummary = {
+  mode: LinkLoadMode
+  tier: 1 | 2
 }
 
 export type LinkOptions = {
@@ -66,6 +118,8 @@ export type LinkModalProps = {
   clientId: string
   /** Optional Link settings: environment, language, theme and more. */
   options?: LinkOptions
+  /** Called once per session, when Link first reports that it has loaded. */
+  onLoad?: (summary: LinkLoadSummary) => void
   /** Called once when the session ends normally. */
   onExit?: (summary: LinkExitSummary) => void
   /** Called once when Link can't be shown or can't continue. Never called

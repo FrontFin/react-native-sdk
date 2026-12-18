@@ -4,6 +4,13 @@ All notable changes to the Mesh React Native SDK are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.1.0
+
+### Added
+- `onExit` now also gets `outcome`, `flow`, `step`, `failureReason`, `transferId` and `verifyResult` when Link sends them. `outcome`, `flow` and `failureReason` are plain strings; unknown values pass through unchanged.
+- `LINK_EXIT_OUTCOMES` and `LINK_EXIT_FLOWS` constants for the known values.
+- `onLoad({ mode, tier })`, called once per session when Link loads.
+
 ## 1.0.2
 
 ### Security

@@ -5,8 +5,11 @@ import {
   buildLivenessCheckScript,
   buildSdkSpecsScript,
   createNonce,
-  parseLinkMessage
+  parseExitSummary,
+  parseLinkMessage,
+  parseLoadSummary
 } from './bridge'
+import { LINK_EXIT_FLOWS, LINK_EXIT_OUTCOMES } from './outcome'
 
 const NONCE = 'abc123'
 const wrap = (data: string, nonce = NONCE) => `meshpay-bridge:${nonce}:${data}`
@@ -21,12 +24,53 @@ describe('parseLinkMessage', () => {
   ])('reads the close status: %s', (_label, payload, expected) => {
     expect(parseLinkMessage(wrap(JSON.stringify({ type: 'close', payload })), NONCE)).toEqual({
       type: 'close',
-      status: expected
+      summary: { status: expected }
     })
   })
 
-  it('reads loaded', () => {
-    expect(parseLinkMessage(wrap('{"type":"loaded"}'), NONCE)).toEqual({ type: 'loaded' })
+  it('reads the full close payload', () => {
+    const verifyResult = {
+      address: '0xabc',
+      message: 'Sign to verify',
+      signedMessageHash: '0xsig',
+      timeStamp: 1765900000000,
+      isVerified: true
+    }
+    const payload = {
+      page: 'verify.done',
+      status: 'success',
+      step: 'verify.done',
+      outcome: 'verified',
+      flow: 'verify',
+      transferId: 'tr_1',
+      verifyResult
+    }
+    expect(parseLinkMessage(wrap(JSON.stringify({ type: 'close', payload })), NONCE)).toEqual({
+      type: 'close',
+      summary: {
+        status: 'success',
+        step: 'verify.done',
+        outcome: 'verified',
+        flow: 'verify',
+        transferId: 'tr_1',
+        verifyResult
+      }
+    })
+  })
+
+  it('reads loaded with its mode and tier', () => {
+    const data = wrap('{"type":"loaded","payload":{"mode":"backup","tier":2}}')
+    expect(parseLinkMessage(data, NONCE)).toEqual({
+      type: 'loaded',
+      summary: { mode: 'backup', tier: 2 }
+    })
+  })
+
+  it('reads loaded from an older Link as normal / 1', () => {
+    expect(parseLinkMessage(wrap('{"type":"loaded"}'), NONCE)).toEqual({
+      type: 'loaded',
+      summary: { mode: 'normal', tier: 1 }
+    })
   })
 
   it('reads an alive reply with its check id', () => {
@@ -68,6 +112,130 @@ describe('parseLinkMessage', () => {
   ])('ignores %s without throwing', (_label, data) => {
     expect(() => parseLinkMessage(data, NONCE)).not.toThrow()
     expect(parseLinkMessage(data, NONCE)).toBeNull()
+  })
+})
+
+describe('parseExitSummary', () => {
+  it('reads a new Link close for each known outcome', () => {
+    const cases = [
+      { status: 'success', outcome: 'succeeded', flow: 'deposit', transferId: 'tr_1' },
+      { status: 'success', outcome: 'withdrawal_requested', flow: 'withdrawal' },
+      { status: 'success', outcome: 'verified', flow: 'verify' },
+      { status: 'canceled', outcome: 'pending', flow: 'deposit', transferId: 'tr_2' },
+      { status: 'canceled', outcome: 'canceled', flow: 'deposit', failureReason: 'USER_CLOSED' },
+      {
+        status: 'canceled',
+        outcome: 'failed',
+        flow: 'read-only',
+        failureReason: 'RAMP.KYC_PENDING'
+      }
+    ]
+    for (const fields of cases) {
+      expect(parseExitSummary({ page: 'x', step: 'x', ...fields })).toEqual({
+        step: 'x',
+        ...fields
+      })
+    }
+  })
+
+  it('reads an old Link close (page and status only) with the new fields unset', () => {
+    const summary = parseExitSummary({ page: 'preview.submittingWallet', status: 'success' })
+    expect(summary).toStrictEqual({ status: 'success' })
+  })
+
+  it('passes unknown outcome, flow and failureReason values through unchanged', () => {
+    expect(
+      parseExitSummary({
+        status: 'canceled',
+        outcome: 'refunded_later',
+        flow: 'subscription',
+        failureReason: 'SOMETHING_NEW'
+      })
+    ).toEqual({
+      status: 'canceled',
+      outcome: 'refunded_later',
+      flow: 'subscription',
+      failureReason: 'SOMETHING_NEW'
+    })
+  })
+
+  it.each([
+    ['a string', 'close'],
+    ['a number', 42],
+    ['an array', [{ status: 'success' }]],
+    ['null', null]
+  ])('reads a malformed payload (%s) as canceled with nothing else', (_label, payload) => {
+    expect(parseExitSummary(payload)).toStrictEqual({ status: 'canceled' })
+  })
+
+  it('drops fields of the wrong type and keeps the rest', () => {
+    expect(
+      parseExitSummary({
+        status: 'success',
+        outcome: 1,
+        flow: { name: 'deposit' },
+        step: '',
+        failureReason: null,
+        transferId: ['tr_1'],
+        verifyResult: 'yes'
+      })
+    ).toStrictEqual({ status: 'success' })
+  })
+
+  it.each([
+    ['missing message', { address: 'a', signedMessageHash: 's', timeStamp: 1, isVerified: true }],
+    [
+      'string timestamp',
+      { address: 'a', message: 'm', signedMessageHash: 's', timeStamp: '1', isVerified: true }
+    ],
+    [
+      'not verified',
+      { address: 'a', message: 'm', signedMessageHash: 's', timeStamp: 1, isVerified: false }
+    ],
+    ['an array', ['a', 'm', 's', 1, true]]
+  ])('drops a partial or mistyped verifyResult: %s', (_label, verifyResult) => {
+    expect(
+      parseExitSummary({ status: 'success', outcome: 'verified', verifyResult })
+    ).toStrictEqual({ status: 'success', outcome: 'verified' })
+  })
+
+  it('keeps only the known verifyResult keys', () => {
+    const verifyResult = {
+      address: 'a',
+      message: 'm',
+      signedMessageHash: 's',
+      timeStamp: 1,
+      isVerified: true
+    }
+    expect(
+      parseExitSummary({ status: 'success', verifyResult: { ...verifyResult, extra: 'x' } })
+    ).toEqual({ status: 'success', verifyResult })
+  })
+})
+
+describe('parseLoadSummary', () => {
+  it.each([
+    ['normal / 1', { mode: 'normal', tier: 1 }, { mode: 'normal', tier: 1 }],
+    ['backup / 2', { mode: 'backup', tier: 2 }, { mode: 'backup', tier: 2 }],
+    ['no payload', undefined, { mode: 'normal', tier: 1 }],
+    ['unknown values', { mode: 'other', tier: '2' }, { mode: 'normal', tier: 1 }],
+    ['a string', 'loaded', { mode: 'normal', tier: 1 }]
+  ])('%s', (_label, payload, expected) => {
+    expect(parseLoadSummary(payload)).toEqual(expected)
+  })
+})
+
+describe('outcome constants', () => {
+  it('match the values Link sends', () => {
+    expect(Object.values(LINK_EXIT_OUTCOMES)).toEqual([
+      'succeeded',
+      'withdrawal_requested',
+      'verified',
+      'pending',
+      'canceled',
+      'failed'
+    ])
+    expect(Object.values(LINK_EXIT_FLOWS)).toEqual(['deposit', 'withdrawal', 'verify', 'read-only'])
   })
 })
 
@@ -154,7 +322,10 @@ describe('injected scripts', () => {
       const { page, posted } = runAt(`${LINK}/deposit`, LINK)
       page.ReactNativeWebView.postMessage('{"type":"close"}')
       expect(posted).toEqual([wrap('{"type":"close"}')])
-      expect(parseLinkMessage(posted[0], NONCE)).toEqual({ type: 'close', status: 'canceled' })
+      expect(parseLinkMessage(posted[0], NONCE)).toEqual({
+        type: 'close',
+        summary: { status: 'canceled' }
+      })
     })
 
     it('calls the original bridge as a method and ignores non-string data', () => {

@@ -243,6 +243,59 @@ describe('LinkModal – bridge', () => {
     expect(isOpen()).toBe(false)
   })
 
+  it('passes the new close fields to onExit, including unknown values', () => {
+    const { onExit } = setup()
+    postFromLink({
+      type: 'close',
+      payload: {
+        page: 'done',
+        status: 'canceled',
+        step: 'done',
+        outcome: 'pending',
+        flow: 'deposit',
+        transferId: 'tr_1',
+        failureReason: 'NOT_A_KNOWN_CODE'
+      }
+    })
+    expect(onExit).toHaveBeenCalledWith({
+      status: 'canceled',
+      step: 'done',
+      outcome: 'pending',
+      flow: 'deposit',
+      transferId: 'tr_1',
+      failureReason: 'NOT_A_KNOWN_CODE'
+    })
+  })
+
+  it('ends the session as canceled on a malformed close payload', () => {
+    const { onExit } = setup()
+    postFromLink({ type: 'close', payload: 'oops' })
+    expect(onExit).toHaveBeenCalledWith({ status: 'canceled' })
+    expect(isOpen()).toBe(false)
+  })
+
+  it('calls onLoad once per session with the mode and tier', () => {
+    const onLoad = jest.fn()
+    const { rerender } = setup({ onLoad })
+    expect(onLoad).not.toHaveBeenCalled()
+    postFromLink({ type: 'loaded', payload: { mode: 'normal', tier: 1 } })
+    postFromLink({ type: 'loaded', payload: { mode: 'normal', tier: 1 } })
+    expect(onLoad).toHaveBeenCalledTimes(1)
+    expect(onLoad).toHaveBeenCalledWith({ mode: 'normal', tier: 1 })
+    postFromLink({ type: 'close' })
+    rerender({ visible: false })
+    rerender({ visible: true })
+    postFromLink({ type: 'loaded' })
+    expect(onLoad).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not call onLoad for a loaded message from another origin', () => {
+    const onLoad = jest.fn()
+    setup({ onLoad })
+    postFromLink({ type: 'loaded' }, 'https://evil.example/')
+    expect(onLoad).not.toHaveBeenCalled()
+  })
+
   it('ignores messages from another origin, and unknown or malformed ones', () => {
     const { onExit } = setup()
     postFromLink({ type: 'close' }, 'https://evil.example/')
