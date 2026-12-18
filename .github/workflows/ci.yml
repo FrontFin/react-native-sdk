@@ -1,6 +1,7 @@
 # Runs on pull requests to main and on manual triggers:
-# type check, lint, unit tests, build and build check (`checks`), the unused
-# dependency, strict licence and circular dependency audits (`audits`), and the
+# a changelog entry for the current version (`changelog`), type check, lint,
+# unit tests, build and build check (`checks`), the unused dependency, strict
+# licence and circular dependency audits (`audits`), and the
 # oldest-supported-peers type check and tests.
 # release.yml also calls it (workflow_call) to gate a publish on the same checks.
 # Every job that installs dependencies uploads a `dependencies-<job>` artifact
@@ -38,6 +39,34 @@ defaults:
     shell: bash
 
 jobs:
+  # Fails when CHANGELOG.md has no `## X.Y.Z` line for the version in the SDK's
+  # package.json, so a version bump can't merge without its entry. release.yml
+  # checks the same before publishing; this catches it on the PR instead.
+  changelog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout 🛎️
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check changelog entry 📋
+        env:
+          MANIFEST: packages/link-react-native-sdk/package.json
+        run: |
+          VERSION=$(jq -r '.version // ""' "$MANIFEST")
+          if [[ -z "$VERSION" ]]; then
+            echo "::error file=${MANIFEST}::No version in ${MANIFEST}."
+            exit 1
+          fi
+          if ! grep -Fxq "## ${VERSION}" CHANGELOG.md; then
+            echo "::error file=CHANGELOG.md::No '## ${VERSION}' entry for the version in ${MANIFEST}. Run the bump-version skill or add the entry."
+            exit 1
+          fi
+          echo "CHANGELOG.md has an entry for ${VERSION} ✓"
+
   # Builds and verifies dist/ and, for a release, uploads it. Only code pinned by
   # the lockfile runs here: the `npm exec` audits live in `audits`, which never
   # sees the uploaded build (PRG-2379).

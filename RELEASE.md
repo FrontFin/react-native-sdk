@@ -3,7 +3,8 @@
 1. Run the `bump-version` Claude Code skill
    ([`.claude/commands/bump-version.md`](.claude/commands/bump-version.md)). It sets
    `version` in `packages/link-react-native-sdk/package.json` and adds a `## X.Y.Z`
-   entry to [`CHANGELOG.md`](CHANGELOG.md).
+   entry to [`CHANGELOG.md`](CHANGELOG.md). CI fails a PR whose version has no
+   changelog entry.
 2. Open a PR and merge it to `main`.
 3. Ask someone from `oss-team` to approve the `npm-publish` deployment in the
    workflow run. You can't approve your own.
