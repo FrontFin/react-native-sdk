@@ -82,7 +82,7 @@ early exits, leave the other fields out.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `status` | `'success' \| 'canceled'` | `success` means the user completed the target action. Anything else is `canceled`, including when Link reports no status. |
+| `status` | `'success' \| 'canceled'` | Legacy. `success` means the user completed the target action. Anything else is `canceled`, including when Link reports no status. `pending` can come with `success`, so check `outcome`, not `status`. |
 | `outcome` | `string` | How the session ended. See below. |
 | `flow` | `string` | `deposit`, `withdrawal`, `verify` or `read-only`. Missing when Link closed before its options loaded. |
 | `step` | `string` | The last screen Link showed, e.g. `'preview.submittingWallet'`. |
@@ -92,27 +92,27 @@ early exits, leave the other fields out.
 
 | `outcome` | Constant | Meaning |
 | --- | --- | --- |
-| `succeeded` | `LinkExitOutcome.SUCCEEDED` | Deposit (or read-only) flow succeeded. |
-| `withdrawal_requested` | `LinkExitOutcome.WITHDRAWAL_REQUESTED` | Withdrawal requested. |
-| `verified` | `LinkExitOutcome.VERIFIED` | Wallet verified. |
-| `pending` | `LinkExitOutcome.PENDING` | Money may have moved, but the result is unknown. Read the transfer by `transferId`, or wait for the webhook. |
-| `canceled` | `LinkExitOutcome.CANCELED` | The user closed Link. |
-| `failed` | `LinkExitOutcome.FAILED` | An error, an expired session, a region block or a spent link. |
+| `succeeded` | `LINK_EXIT_OUTCOMES.SUCCEEDED` | Deposit (or read-only) flow succeeded. |
+| `withdrawal_requested` | `LINK_EXIT_OUTCOMES.WITHDRAWAL_REQUESTED` | Withdrawal requested. |
+| `verified` | `LINK_EXIT_OUTCOMES.VERIFIED` | Wallet verified. |
+| `pending` | `LINK_EXIT_OUTCOMES.PENDING` | Money may have moved, but the result is unknown. Read the transfer by `transferId`, or wait for the webhook. |
+| `canceled` | `LINK_EXIT_OUTCOMES.CANCELED` | The user closed Link. |
+| `failed` | `LINK_EXIT_OUTCOMES.FAILED` | An error, an expired session, a region block or a spent link. |
 
 `outcome`, `flow` and `failureReason` are plain strings, not closed types: Link may add
 values at any time, and the SDK passes them through unchanged. Compare them with the
-exported constants (`LinkExitOutcome`, `LinkFlow`) and handle values
+exported constants (`LINK_EXIT_OUTCOMES`, `LINK_EXIT_FLOWS`) and handle values
 you don't know, for example with a `default` branch:
 
 ```tsx
-import { LinkExitOutcome, type LinkExitSummary } from '@meshpayhq/link-react-native-sdk'
+import { LINK_EXIT_OUTCOMES, type LinkExitSummary } from '@meshpayhq/link-react-native-sdk'
 
 function onExit({ outcome, transferId }: LinkExitSummary) {
   switch (outcome) {
-    case LinkExitOutcome.SUCCEEDED:
+    case LINK_EXIT_OUTCOMES.SUCCEEDED:
       showWaitingForConfirmation()
       break
-    case LinkExitOutcome.PENDING:
+    case LINK_EXIT_OUTCOMES.PENDING:
       checkTransferOnBackend(transferId) // money may have moved
       break
     default:

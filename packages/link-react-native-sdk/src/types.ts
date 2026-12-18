@@ -64,13 +64,13 @@ export type LinkExitSummary = {
   status: LinkExitStatus
   /**
    * How the session ended. A plain string: Link may add values, so handle
-   * unknown ones. Known values are in `LinkExitOutcome`. `pending` means money
+   * unknown ones. Known values are in `LINK_EXIT_OUTCOMES`. `pending` means money
    * may have moved: read the transfer by `transferId` or by webhook.
    */
   outcome?: string
   /**
    * The flow the session ran. A plain string: Link may add values. Known values
-   * are in `LinkFlow`. Missing when Link closed before its options loaded.
+   * are in `LINK_EXIT_FLOWS`. Missing when Link closed before its options loaded.
    */
   flow?: string
   /** The last screen Link showed, e.g. `'preview.submittingWallet'`. */

@@ -9,7 +9,7 @@ import {
   parseLinkMessage,
   parseLoadSummary
 } from './bridge'
-import { LinkExitOutcome, LinkFlow } from './outcome'
+import { LINK_EXIT_FLOWS, LINK_EXIT_OUTCOMES } from './outcome'
 
 const NONCE = 'abc123'
 const wrap = (data: string, nonce = NONCE) => `meshpay-bridge:${nonce}:${data}`
@@ -227,7 +227,7 @@ describe('parseLoadSummary', () => {
 
 describe('outcome constants', () => {
   it('match the values Link sends', () => {
-    expect(Object.values(LinkExitOutcome)).toEqual([
+    expect(Object.values(LINK_EXIT_OUTCOMES)).toEqual([
       'succeeded',
       'withdrawal_requested',
       'verified',
@@ -235,7 +235,7 @@ describe('outcome constants', () => {
       'canceled',
       'failed'
     ])
-    expect(Object.values(LinkFlow)).toEqual(['deposit', 'withdrawal', 'verify', 'read-only'])
+    expect(Object.values(LINK_EXIT_FLOWS)).toEqual(['deposit', 'withdrawal', 'verify', 'read-only'])
   })
 })
 

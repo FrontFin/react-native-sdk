@@ -1,9 +1,9 @@
 import {
+  LINK_EXIT_FLOWS,
+  LINK_EXIT_OUTCOMES,
   type LinkEnvironment,
   type LinkError,
-  LinkExitOutcome,
   type LinkExitSummary,
-  LinkFlow,
   type LinkLoadSummary,
   LinkModal,
   type LinkOptions,
@@ -48,23 +48,25 @@ const optional = (value: string) => value.trim() || undefined
  */
 function describeOutcome({ status, outcome, flow, failureReason }: LinkExitSummary): string {
   switch (outcome) {
-    case LinkExitOutcome.SUCCEEDED:
+    case LINK_EXIT_OUTCOMES.SUCCEEDED:
       // `succeeded` also ends a read-only session, where no money moves.
-      return flow === LinkFlow.READ_ONLY
+      return flow === LINK_EXIT_FLOWS.READ_ONLY
         ? 'Session completed.'
         : 'Deposit submitted. Waiting for confirmation.'
-    case LinkExitOutcome.WITHDRAWAL_REQUESTED:
+    case LINK_EXIT_OUTCOMES.WITHDRAWAL_REQUESTED:
       return 'Withdrawal requested. Waiting for confirmation.'
-    case LinkExitOutcome.VERIFIED:
+    case LINK_EXIT_OUTCOMES.VERIFIED:
       return 'Wallet verified.'
-    case LinkExitOutcome.PENDING:
+    case LINK_EXIT_OUTCOMES.PENDING:
       return 'Money may have moved. Checking the transfer status.'
-    case LinkExitOutcome.CANCELED:
+    case LINK_EXIT_OUTCOMES.CANCELED:
       return failureReason === 'USER_CLOSED' ? 'You closed Link.' : 'Link was canceled.'
-    case LinkExitOutcome.FAILED:
+    case LINK_EXIT_OUTCOMES.FAILED:
       return `Something went wrong${failureReason ? ` (${failureReason})` : ''}.`
     case undefined:
-      // An older Link that does not send `outcome`.
+      // No `outcome`: an older Link, or the SDK closed Link itself (the host's
+      // close timed out, the native close button, or Android Back before Link
+      // loaded).
       return `Link closed: ${status}.`
     default:
       return `Link closed with outcome "${outcome}".`

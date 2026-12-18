@@ -3,7 +3,7 @@
 // plain `string`: compare against these constants and handle anything else.
 
 /** Known values of `LinkExitSummary.outcome`. */
-export const LinkExitOutcome = {
+export const LINK_EXIT_OUTCOMES = {
   /** Deposit (or read-only) flow succeeded. */
   SUCCEEDED: 'succeeded',
   /** Withdrawal flow succeeded: the withdrawal was requested. */
@@ -22,7 +22,7 @@ export const LinkExitOutcome = {
 } as const
 
 /** Known values of `LinkExitSummary.flow`. */
-export const LinkFlow = {
+export const LINK_EXIT_FLOWS = {
   DEPOSIT: 'deposit',
   WITHDRAWAL: 'withdrawal',
   VERIFY: 'verify',
