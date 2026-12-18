@@ -78,7 +78,7 @@ export type LinkExitSummary = {
   /**
    * Why the session did not succeed. `USER_CLOSED` with `canceled`; a code with
    * `failed`, or missing when Link has none. Never set on `pending` or a
-   * success. A plain string: known values are in `LinkFailureReason`.
+   * success. A plain string: Link adds codes over time.
    */
   failureReason?: string
   /** The transfer this session points at, when there is exactly one. */

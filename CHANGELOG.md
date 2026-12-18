@@ -8,7 +8,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 - `onExit` now also gets `outcome`, `flow`, `step`, `failureReason`, `transferId` and `verifyResult` when Link sends them. `outcome`, `flow` and `failureReason` are plain strings; unknown values pass through unchanged.
-- `LinkExitOutcome`, `LinkFlow` and `LinkFailureReason` constants for the known values.
+- `LinkExitOutcome` and `LinkFlow` constants for the known values.
 - `onLoad({ mode, tier })`, called once per session when Link loads.
 
 ## 1.0.2

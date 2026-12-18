@@ -101,7 +101,7 @@ early exits, leave the other fields out.
 
 `outcome`, `flow` and `failureReason` are plain strings, not closed types: Link may add
 values at any time, and the SDK passes them through unchanged. Compare them with the
-exported constants (`LinkExitOutcome`, `LinkFlow`, `LinkFailureReason`) and handle values
+exported constants (`LinkExitOutcome`, `LinkFlow`) and handle values
 you don't know, for example with a `default` branch:
 
 ```tsx
@@ -121,8 +121,8 @@ function onExit({ outcome, transferId }: LinkExitSummary) {
 }
 ```
 
-`LinkFailureReason` keys replace the `.` in a code with `_`: `LinkFailureReason.RAMP_KYC_REQUIRED`
-is `'RAMP.KYC_REQUIRED'`.
+`failureReason` is a code such as `'USER_CLOSED'` or `'SESSION_EXPIRED'`. Link adds codes over
+time, so handle codes you don't know.
 
 ## Load
 

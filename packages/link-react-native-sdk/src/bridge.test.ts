@@ -9,7 +9,7 @@ import {
   parseLinkMessage,
   parseLoadSummary
 } from './bridge'
-import { LinkExitOutcome, LinkFailureReason, LinkFlow } from './outcome'
+import { LinkExitOutcome, LinkFlow } from './outcome'
 
 const NONCE = 'abc123'
 const wrap = (data: string, nonce = NONCE) => `meshpay-bridge:${nonce}:${data}`
@@ -236,13 +236,6 @@ describe('outcome constants', () => {
       'failed'
     ])
     expect(Object.values(LinkFlow)).toEqual(['deposit', 'withdrawal', 'verify', 'read-only'])
-    expect(LinkFailureReason.USER_CLOSED).toBe('USER_CLOSED')
-    expect(LinkFailureReason.RAMP_KYC_REQUIRED).toBe('RAMP.KYC_REQUIRED')
-    // USER_CLOSED plus the 199 codes Link can send on `failed`.
-    expect(Object.keys(LinkFailureReason)).toHaveLength(200)
-    for (const [key, value] of Object.entries(LinkFailureReason)) {
-      expect(key).toBe(value.replace('.', '_'))
-    }
   })
 })
 

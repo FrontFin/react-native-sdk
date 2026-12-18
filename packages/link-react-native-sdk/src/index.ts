@@ -1,5 +1,5 @@
 export { LinkModal } from './LinkModal'
-export { LinkExitOutcome, LinkFailureReason, LinkFlow } from './outcome'
+export { LinkExitOutcome, LinkFlow } from './outcome'
 export type {
   LinkEnvironment,
   LinkError,

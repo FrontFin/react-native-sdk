@@ -3,7 +3,6 @@ import {
   type LinkError,
   LinkExitOutcome,
   type LinkExitSummary,
-  LinkFailureReason,
   LinkFlow,
   type LinkLoadSummary,
   LinkModal,
@@ -61,9 +60,7 @@ function describeOutcome({ status, outcome, flow, failureReason }: LinkExitSumma
     case LinkExitOutcome.PENDING:
       return 'Money may have moved. Checking the transfer status.'
     case LinkExitOutcome.CANCELED:
-      return failureReason === LinkFailureReason.USER_CLOSED
-        ? 'You closed Link.'
-        : 'Link was canceled.'
+      return failureReason === 'USER_CLOSED' ? 'You closed Link.' : 'Link was canceled.'
     case LinkExitOutcome.FAILED:
       return `Something went wrong${failureReason ? ` (${failureReason})` : ''}.`
     case undefined:
