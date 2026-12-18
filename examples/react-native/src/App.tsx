@@ -64,9 +64,8 @@ function describeOutcome({ status, outcome, flow, failureReason }: LinkExitSumma
     case LINK_EXIT_OUTCOMES.FAILED:
       return `Something went wrong${failureReason ? ` (${failureReason})` : ''}.`
     case undefined:
-      // No `outcome`: an older Link, or the SDK closed Link itself (the host's
-      // close timed out, the native close button, or Android Back before Link
-      // loaded).
+      // No `outcome`: an older Link, or the SDK closed Link itself (Link did not
+      // answer a close in time, or Android Back before Link loaded).
       return `Link closed: ${status}.`
     default:
       return `Link closed with outcome "${outcome}".`
