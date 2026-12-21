@@ -10,14 +10,15 @@
    workflow run. You can't approve your own.
 
 [`release.yml`](.github/workflows/release.yml) then runs CI, publishes the package to
-npm, creates the `vX.Y.Z` tag and GitHub release, and posts the result to Slack. A merge
-that doesn't change the version releases nothing.
+npm, creates the `vX.Y.Z` tag and GitHub release, and posts the result to Slack. It releases
+when the version is newer than the latest `vX.Y.Z` tag.
 
 ## If it fails
 
 - **Before the npm publish:** nothing was released. Fix it in a new PR.
-- **After the npm publish:** re-run the workflow. It skips the publish and creates the
-  tag and release.
+- **After the npm publish:** use **Re-run failed jobs**, not all jobs, which would ask
+  for the `npm-publish` approval again. It skips the publish and creates the tag and
+  release.
 
 ## Setup
 
