@@ -34,6 +34,12 @@ concurrency:
 permissions:
   contents: read
 
+# SR-16: npm reads .npmrc only next to the nearest package.json, so set the 24h
+# cooldown for every npm call here, whatever the working directory. npm counts
+# DAYS; see .npmrc.
+env:
+  NPM_CONFIG_MIN_RELEASE_AGE: '1'
+
 defaults:
   run:
     shell: bash
@@ -67,9 +73,9 @@ jobs:
           fi
           echo "CHANGELOG.md has an entry for ${VERSION} ✓"
 
-  # Builds and verifies dist/ and, for a release, uploads it. Only code pinned by
-  # the lockfile runs here: the `npm exec` audits live in `audits`, which never
-  # sees the uploaded build (PRG-2379).
+  # Builds and verifies dist/ and, for a release, uploads it. Only workspace code
+  # pinned by pnpm-lock.yaml runs here: the audit tools live in `audits`, which
+  # never sees the uploaded build.
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -161,17 +167,17 @@ jobs:
           retention-days: 7
           overwrite: true
 
-  # The three audits run through `npm exec`, exactly as in the legacy CI:
-  # tldrlegal's pinned `legally` dependency breaks when pnpm dlx resolves it.
-  # Only the top-level versions are pinned, so their dependency trees resolve at
-  # run time outside the lockfile. That is why they get their own job: it never
-  # builds or uploads dist/ and holds no credentials, so nothing they run can
-  # reach the published package (PRG-2379).
+  # The three audit tools and their full trees are locked in tools/audit, apart
+  # from the workspace: tldrlegal's pinned `legally` dependency breaks under
+  # pnpm, so npm installs them. They get their own job so that their code never
+  # runs beside the build: this job never builds or uploads dist/ and holds no
+  # credentials, so nothing they run can reach the published package.
   audits:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       SDK_DIRECTORY: packages/link-react-native-sdk
+      AUDIT_BIN: ${{ github.workspace }}/tools/audit/node_modules/.bin
 
     steps:
       - name: Checkout 🛎️
@@ -201,59 +207,41 @@ jobs:
       - name: Generate SDK version file 🏷️
         run: pnpm --filter @meshpayhq/link-react-native-sdk run updateVersion
 
-      # The audit tools' trees resolve outside the lockfile, so fetch them first,
-      # with scripts disabled and without running any of their code, and record
-      # what npm resolved before any of it runs. The audit steps below reuse
-      # these exact installs from the npx cache. /usr/bin/true is an absolute
-      # path so that no `true` bin a fetched package ships can run instead.
-      - name: Fetch audit tools 📥
-        working-directory: ${{ env.SDK_DIRECTORY }}
-        run: |
-          for tool in depcheck@1.4.7 tldrlegal@1.0.11 madge@8.0.0; do
-            npm exec --ignore-scripts -q --yes --package="$tool" -- /usr/bin/true
-          done
+      # npm ci installs exactly the committed lockfile and its integrity hashes,
+      # and fails on any mismatch with package.json.
+      - name: Install audit tools 📦
+        working-directory: tools/audit
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
-      # SR-16: each audit tool's npm lockfile (exact versions and integrity
-      # hashes); `checks` records the workspace tree. Uploaded before the tools
-      # run, so none of their code runs ahead of the upload, which holds the
-      # artifact token.
+      # SR-16: the audit tools' tree; `checks` records the workspace tree.
+      # Uploaded before the tools run, so none of their code runs ahead of the
+      # upload, which holds the artifact token. Like oldest-supported-peers, this
+      # step records the tree, it does not judge it.
       - name: Record resolved dependencies 🧾
         uses: ./.github/actions/record-dependencies
         with:
           artifact-name: dependencies-audits
-          command: |
-            NPX_DIR="$(npm config get cache)/_npx"
-            COUNT=0
-            for dir in "$NPX_DIR"/*/; do
-              TOOL=$(jq -r '.dependencies | keys | join("+")' "$dir/package.json")
-              cp "$dir/package-lock.json" "$RECORD_DIR/${TOOL}.package-lock.json"
-              COUNT=$((COUNT + 1))
-            done
-            [[ "$COUNT" -eq 3 ]] || { echo "::error::Expected 3 audit tool installs in ${NPX_DIR}, found ${COUNT}."; exit 1; }
+          working-directory: tools/audit
+          command: npm ls --all --json > "$RECORD_DIR/npm-ls.json" || true
 
       - name: Check for unused dependencies 🔍
         working-directory: ${{ env.SDK_DIRECTORY }}
         # depcheck exits non-zero when it finds unused dependencies or fails to run.
-        run: npm exec --ignore-scripts -q --yes -- depcheck@1.4.7 --skip-missing
+        run: |
+          "$AUDIT_BIN/depcheck" --skip-missing
 
       - name: Check for strict licenses 🪪
         working-directory: ${{ env.SDK_DIRECTORY }}
         run: |
-          licenses=$(npm exec --ignore-scripts -q --yes -- tldrlegal@1.0.11)
+          licenses=$("$AUDIT_BIN/tldrlegal")
           echo "$licenses"
           declare -a strict=("Must Give Credit"  "Must Disclose Source"  "Must Include Original")
           for license in "${strict[@]}"; do echo "$licenses" | grep "$license" | grep -Eoq " 0 " && echo "OK: $license" || { echo "FAIL: $license"; exit 1; }; done
 
       - name: Check for circular dependencies ♻️
         working-directory: ${{ env.SDK_DIRECTORY }}
-        run: npm exec --ignore-scripts -q --yes -- madge@8.0.0 --circular --no-spinner --extensions ts,tsx src/
-
-      # The recorded installs are only the full story if the audits reused them:
-      # a re-resolve (a changed version above, say) would add another npx install.
-      - name: Check audits used the recorded tools 🧾
         run: |
-          COUNT=$(find "$(npm config get cache)/_npx" -mindepth 1 -maxdepth 1 -type d | wc -l)
-          [[ "$COUNT" -eq 3 ]] || { echo "::error::The audits installed tools beyond the 3 recorded (found ${COUNT}); keep the versions in 'Fetch audit tools' in step with the audit steps."; exit 1; }
+          "$AUDIT_BIN/madge" --circular --no-spinner --extensions ts,tsx src/
 
   # The peer ranges promise React 18.3 / React Native 0.76, but the workspace
   # develops on the latest. This job runs the same type check and unit tests

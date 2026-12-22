@@ -1,0 +1,12 @@
+{
+  "name": "link-react-native-sdk-audit-tools",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Locks the CI audit tools (unused dependency, licence and circular dependency checks) and their full dependency trees. CI installs them with npm ci; see .github/workflows/ci.yml.",
+  "license": "MIT",
+  "devDependencies": {
+    "depcheck": "1.4.7",
+    "madge": "8.0.0",
+    "tldrlegal": "1.0.11"
+  }
+}
