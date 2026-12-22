@@ -37,11 +37,12 @@ runs:
         mkdir -p "$RECORD_DIR"
         PNPM_VERSION=""
         if [[ "$RECORD_PNPM" == "true" ]]; then PNPM_VERSION=$(pnpm --version); fi
-        # npmBefore is the cutoff date npm derives from min-release-age. The string
-        # "null" means npm applied no cooldown in this directory.
+        # The npm cooldown, as npm reports it here. Some npm versions show it as
+        # min-release-age, others only as the `before` date it derives. It is in
+        # effect when either value is not the string "null".
         jq -n --arg node "$(node --version)" --arg npm "$(npm --version)" --arg pnpm "$PNPM_VERSION" \
-          --arg npmBefore "$(npm config get before)" \
-          '{node: $node, npm: $npm, npmBefore: $npmBefore} + (if $pnpm == "" then {} else {pnpm: $pnpm} end)' > "$RECORD_DIR/toolchain.json"
+          --arg npmMinReleaseAge "$(npm config get min-release-age)" --arg npmBefore "$(npm config get before)" \
+          '{node: $node, npm: $npm, npmMinReleaseAge: $npmMinReleaseAge, npmBefore: $npmBefore} + (if $pnpm == "" then {} else {pnpm: $pnpm} end)' > "$RECORD_DIR/toolchain.json"
 
         eval "$COMMAND"
 
