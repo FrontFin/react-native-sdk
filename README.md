@@ -52,20 +52,9 @@ calls the same workflow before publishing, so a release is gated by every PR che
 
 ## Releasing
 
-The release workflow follows the other Mesh mobile SDKs: run the
-`bump-version` Claude Code skill ([`.claude/commands/bump-version.md`](.claude/commands/bump-version.md)),
-merge the PR, and `release.yml` publishes from `main`.
-
-`release.yml` reports each release to Slack, configured with repository variables:
-
-| Variable | Value |
-| --- | --- |
-| `RELEASE_SLACK_AUDIENCE` | Slack channel ID (`C…`) for the post. Unset means no post, flagged in the run summary. |
-| `RELEASE_SUCCESS_MENTION` | Space-separated Slack usergroup IDs (`S…`) pinged on a successful release. |
-| `RELEASE_FAILURE_MENTION` | Space-separated Slack usergroup IDs (`S…`) pinged on a failed release. |
-
-The Slack bot token is the `GH_ACTIONS_SLACK_APP_TOKEN` secret of the `release-notify`
-environment, which only `main` can deploy to.
+Run the `bump-version` Claude Code skill ([`.claude/commands/bump-version.md`](.claude/commands/bump-version.md)),
+merge the PR, and [`release.yml`](.github/workflows/release.yml) publishes to npm from `main`.
+See [RELEASE.md](RELEASE.md) for the approval step, failed releases and setup.
 
 ## License
 
