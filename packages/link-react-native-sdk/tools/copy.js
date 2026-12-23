@@ -33,9 +33,10 @@ console.log('package.json was copied to ./dist folder');
 
 // dist/ is the package root once published, so README and LICENSE have to be
 // copied in explicitly. The manifest asserts "license": "MIT", and a package
-// making that claim with no licence text is a compliance problem.
+// making that claim with no licence text is a compliance problem. The repo has
+// one README, at the root, and it is also the npm page.
 const files = [
-  ['README.md', 'README.md'],
+  ['../../README.md', 'README.md'],
   ['../../LICENSE', 'LICENSE'],
 ];
 for (const [from, to] of files) {
