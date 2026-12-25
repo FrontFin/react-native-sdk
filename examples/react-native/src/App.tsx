@@ -9,9 +9,10 @@ import {
   type LinkOptions,
   type LinkTheme
 } from '@meshpayhq/link-react-native-sdk'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import {
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -23,6 +24,7 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { ClearableField } from './ClearableField'
 import { Dropdown } from './Dropdown'
+import { type IncomingLink, parseIncomingLink } from './incomingLink'
 import { colors } from './theme'
 
 const environments = [
@@ -91,7 +93,8 @@ function formatExit(summary: LinkExitSummary): string {
 
 /**
  * Minimal example: paste a session token and the client ID it was minted for,
- * set any options, then open Link.
+ * set any options, then open Link. A `mfs-rn://link?token=…` test link
+ * (mesh-link-token-cli, `--app mfs-rn`) fills the form and opens Link.
  *
  * The client secret never belongs in an app. A real integration mints the
  * session token on its own backend and sends only the token to the app.
@@ -107,6 +110,52 @@ export default function App() {
   const [open, setOpen] = useState(false)
   const [result, setResult] = useState('')
   const [loadInfo, setLoadInfo] = useState('')
+  const openRef = useRef(open)
+  openRef.current = open
+  /** A test link that arrived while Link was open: opened once that session ends. */
+  const pendingLinkRef = useRef<IncomingLink | null>(null)
+
+  const openLink = (link: IncomingLink) => {
+    setClientId(link.clientId)
+    setToken(link.token)
+    setEnvironment(link.environment)
+    setResult('')
+    setLoadInfo('')
+    setOpen(true)
+  }
+
+  // Test links, on a cold start and while the app runs. A link that arrives
+  // while Link is open closes that session first. Other links (a wallet or
+  // exchange returning the user) only bring the app back.
+  useEffect(() => {
+    const receive = (url: string | null | undefined) => {
+      const link = parseIncomingLink(url)
+      if (!link) {
+        return
+      }
+      if (openRef.current) {
+        pendingLinkRef.current = link
+        setOpen(false)
+      } else {
+        openLink(link)
+      }
+    }
+    Linking.getInitialURL()
+      .then(receive)
+      .catch(() => {})
+    const subscription = Linking.addEventListener('url', ({ url }) => receive(url))
+    return () => subscription.remove()
+  }, [])
+
+  /** Opens a test link that waited for the previous session to end. */
+  const openPendingLink = () => {
+    const link = pendingLinkRef.current
+    pendingLinkRef.current = null
+    if (link) {
+      // Next tick: `visible` must render false before it turns true again.
+      setTimeout(() => openLink(link), 0)
+    }
+  }
 
   const options: LinkOptions = {
     environment,
@@ -123,11 +172,13 @@ export default function App() {
   const onExit = (summary: LinkExitSummary) => {
     setOpen(false)
     setResult(formatExit(summary))
+    openPendingLink()
   }
 
   const onError = (error: LinkError) => {
     setOpen(false)
     setResult(`Error: ${error.code} — ${error.message}`)
+    openPendingLink()
   }
 
   return (
