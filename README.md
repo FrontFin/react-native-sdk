@@ -187,6 +187,19 @@ The environment defaults to production. Mint the token the way your backend does
 client-credentials grant, then `POST /v2/sessions`), and keep the client secret out of the
 app.
 
+The app also opens Link from `mfs-rn://link?token=<link token>`, the link
+[mesh-link-token-cli](https://github.com/FrontFin/mesh-link-token-cli) sends for
+`--app mfs-rn`. The link token is the Link URL, base64-encoded
+(`https://link.<env>.meshpay.com/?token=…&clientId=…`): the app reads the session token,
+client ID and environment from it, fills the form and opens Link, closing a session
+already open. Tokens on a host other than a Mesh Link host are ignored.
+
+```bash
+mesh-token --env sandbox --app mfs-rn
+adb shell am start -a android.intent.action.VIEW -d "'mfs-rn://link?token=<url-encoded link token>'" com.meshpay.reactnative.example
+xcrun simctl openurl booted 'mfs-rn://link?token=<url-encoded link token>'
+```
+
 ## Development
 
 You need Node 24 and pnpm 11 (`corepack enable`), then `pnpm install`.

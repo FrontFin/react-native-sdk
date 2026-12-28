@@ -22,6 +22,15 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent-filter>
+        <!-- Test deep link: mfs-rn://link?token=<link token>, sent by
+             mesh-link-token-cli as the mfs-rn app. singleTask keeps an open
+             Link session in this task. -->
+        <intent-filter>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="mfs-rn" android:host="link" />
+        </intent-filter>
       </activity>
     </application>
 </manifest>
