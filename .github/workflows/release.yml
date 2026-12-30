@@ -122,6 +122,60 @@ jobs:
     with:
       upload-dist: true
 
+  # Asks for the `npm-publish` approval on Slack. `publish` has the same `needs`,
+  # so it starts waiting for a reviewer as this posts. Nothing depends on this job,
+  # and a Slack failure never turns the release red.
+  notify-approval:
+    name: Notify Slack — approval needed
+    needs: [check-version, ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Main-only environment holding the Slack token (PRG-2687).
+    environment: release-notify
+    permissions: {}
+    steps:
+      - name: Ask for approval on Slack 🔔
+        id: post
+        if: ${{ vars.RELEASE_SLACK_AUDIENCE != '' }}
+        continue-on-error: true
+        env:
+          SLACK_TOKEN: ${{ secrets.GH_ACTIONS_SLACK_APP_TOKEN }}
+          CHANNEL: ${{ vars.RELEASE_SLACK_AUDIENCE }}
+          # Space-separated Slack usergroup IDs (S…) of the people who can approve.
+          # Optional — unset means no mention; malformed IDs are skipped.
+          APPROVAL_MENTION: ${{ vars.RELEASE_APPROVAL_MENTION }}
+          VERSION: ${{ needs.check-version.outputs.version }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          MESSAGE=":hourglass_flowing_sand: *Mesh React Native SDK v${VERSION} needs approval to publish to npm* — <${RUN_URL}|review the deployment>"
+          MENTIONS=""
+          for ID in $APPROVAL_MENTION; do
+            if [[ "$ID" =~ ^S[A-Z0-9]+$ ]]; then
+              MENTIONS="${MENTIONS:+${MENTIONS} }<!subteam^${ID}>"
+            fi
+          done
+          if [[ -n "$MENTIONS" ]]; then
+            MESSAGE="${MESSAGE}"$'\n'"${MENTIONS}"
+          fi
+          # As in `notify` below: jq escapes the message, and the token never reaches argv.
+          PAYLOAD=$(jq -nc --arg channel "$CHANNEL" --arg text "$MESSAGE" '{channel: $channel, text: $text}')
+          RESPONSE=$(curl -sS --fail-with-body --max-time 30 \
+            -H @<(printf 'Authorization: Bearer %s\n' "$SLACK_TOKEN") \
+            -H 'Content-Type: application/json; charset=utf-8' \
+            --data "$PAYLOAD" \
+            https://slack.com/api/chat.postMessage)
+          if [[ "$(jq -r '.ok' <<< "$RESPONSE")" != "true" ]]; then
+            echo "::error::Slack chat.postMessage failed: $(jq -r '.error // "unknown"' <<< "$RESPONSE")"
+            exit 1
+          fi
+
+      - name: Flag a missing approval post
+        if: ${{ always() && steps.post.outcome != 'success' }}
+        env:
+          OUTCOME: ${{ steps.post.outcome }}
+        run: |
+          echo "::warning::The approval request was not posted to Slack (outcome=${OUTCOME}). Ask a reviewer to approve the publish job."
+
   # Kept apart from CI so that id-token: write is never held while dependency,
   # test or build code runs: this job only checks out (for .nvmrc and gitHead),
   # downloads the dist/ that CI built, checks it is that verified build, and
