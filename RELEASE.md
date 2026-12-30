@@ -7,7 +7,7 @@
    changelog entry.
 2. Open a PR and merge it to `main`.
 3. Ask someone from `oss-team` to approve the `npm-publish` deployment in the
-   workflow run. You can't approve your own.
+   workflow run. Slack gets a message when it's ready. You can't approve your own.
 
 [`release.yml`](.github/workflows/release.yml) then runs CI, publishes the package to
 npm, creates the `vX.Y.Z` tag and GitHub release, and posts the result to Slack. It releases
@@ -27,4 +27,5 @@ when the version is newer than the latest `vX.Y.Z` tag.
   the package's settings on npmjs.com.
 - Slack: the `GH_ACTIONS_SLACK_APP_TOKEN` secret in the `release-notify` environment,
   and the repository variables `RELEASE_SLACK_AUDIENCE` (channel ID),
-  `RELEASE_SUCCESS_MENTION` and `RELEASE_FAILURE_MENTION` (usergroup IDs to ping).
+  `RELEASE_SUCCESS_MENTION`, `RELEASE_FAILURE_MENTION` and `RELEASE_APPROVAL_MENTION`
+  (usergroup IDs to ping).
